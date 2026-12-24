@@ -1,0 +1,8 @@
+# The published library is a single package. Keep its tests runnable in isolation.
+/*
+!/moon.mod
+!/moon.pkg
+!/README.md
+!/LICENSE
+!/*.mbt
+!/pkg.generated.mbti

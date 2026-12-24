@@ -34,9 +34,8 @@ jobs:
           done
       - name: Run the recovery example
         run: moon run examples/recovery --target wasm-gc --deny-warn
-      - name: Check local archive contents
-        working-directory: lib
-        run: moon package --list --frozen
+      - name: Check packaged files and run the archived tests
+        run: python3 -X utf8 tools/verify_package.py
       - name: Check the offline CLI workspace
         working-directory: cli
         run: |

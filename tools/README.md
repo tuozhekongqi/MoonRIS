@@ -1,5 +1,11 @@
 # Differential test report
 
+## Package preflight
+
+Run `python -X utf8 tools/verify_package.py` from a Git checkout with MoonBit and Python 3.10+ on PATH. Stage any intentional edits to `lib/` first. The script builds a new ZIP with `moon package --list --frozen`, compares the contents with the Git index and runs the tests from the archive with workspace discovery off. It never publishes anything.
+
+The library is a single package. [Its inclusion rules](../lib/.moonignore) keep the manifest, package, README, license, interface and top-level MoonBit sources including tests. Adding a subpackage requires reviewing both the filter and this check. Unexpected files, missing files, duplicate ZIP entries and byte differences fail the check.
+
 ## File and citation checks
 
 From the repository root, with MoonBit and Python 3.10+ on PATH, run the following commands. The citation example resolves MoonCite from Mooncakes on first use. The CLI and its tests need only the local modules and the MoonBit toolchain.
