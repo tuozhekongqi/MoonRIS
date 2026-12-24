@@ -1,0 +1,5 @@
+import {
+  "tuozhekongqi/moonris",
+}
+
+pkgtype(kind: "executable")

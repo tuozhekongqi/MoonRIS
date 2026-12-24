@@ -1,3 +1,4 @@
 members = [
   "./lib",
+  "./examples/recovery",
 ]

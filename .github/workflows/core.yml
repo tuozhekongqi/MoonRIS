@@ -32,6 +32,8 @@ jobs:
             moon build --target "$target" --deny-warn
             moon test --target "$target" --deny-warn
           done
+      - name: Run the recovery example
+        run: moon run examples/recovery --target wasm-gc --deny-warn
       - name: Check local archive contents
         working-directory: lib
         run: moon package --list --frozen
