@@ -86,6 +86,8 @@ moon run examples/recovery
 
 ## 本地接入
 
+在干净的 Git 工作副本中执行 `python -X utf8 tools/verify_package.py`，可打包并在独立空项目中试装。脚本在 `127.0.0.1` 启动临时测试源，调用真实的 `moon add`，随后停掉服务，核对依赖来源和安装文件，测试公开 API 并运行[包内示例](lib/README.md#install-and-run)。[预检说明](tools/README.md#package-preflight)另列正式发布后的官方源验证命令。
+
 当前本地版本为 `0.1.0`，尚未发布。要在独立项目试用，准备包含 `app/` 应用模块的新目录，在该目录执行 `moon work init /path/to/MoonRIS/lib app`，把路径替换为实际目录。在应用的 [moon.mod](examples/recovery/moon.mod) 声明 `"tuozhekongqi/moonris@0.1.0"`，在 [moon.pkg](examples/recovery/moon.pkg) 导入 `"tuozhekongqi/moonris"`。
 
 ```moonbit

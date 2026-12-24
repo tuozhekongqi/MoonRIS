@@ -6,6 +6,12 @@ Run `python -X utf8 tools/verify_package.py` from a Git checkout with MoonBit an
 
 The library is a single package. [Its inclusion rules](../lib/.moonignore) keep the manifest, package, README, license, interface and top-level MoonBit sources including tests. Adding a subpackage requires reviewing both the filter and this check. Unexpected files, missing files, duplicate ZIP entries and byte differences fail the check.
 
+The default installation check starts a temporary HTTP server on `127.0.0.1`. It serves only a test release descriptor and the newly built ZIP. A new application containing only `moon.mod` starts with its own empty `MOON_HOME` and `MOON_WORK=off`. The real `moon add` client downloads the exact version. The server shuts down before `moon tree --json` verifies one registry dependency, and the check compares the installed files with the archive. It then compiles the two code blocks from the [packaged README](../lib/README.md), runs [a consumer test](consumer_wbtest.mbt) and compares the program's output. No login or public release is needed.
+
+The fixture follows the [Moon CLI registry tests](https://github.com/moonbitlang/moon/blob/6ec65eac16d1d7e00a66331468e48a5381119ce6/crates/moon/tests/registry_metadata.rs) for `MOON_REGISTRY_API=1`. It checks local installation independently of the checkout. The registry protocol may change with the toolchain. This check does not cover public visibility, the public index or permissions.
+
+After publication, check out the released commit and run `python -X utf8 tools/verify_package.py --published`. This uses the default Mooncakes registry and a fresh index, with no loopback fallback. It must fail if the exact release is missing. Compare the files inside the ZIP and the installed directory even when separate builds use different ZIP metadata.
+
 ## File and citation checks
 
 From the repository root, with MoonBit and Python 3.10+ on PATH, run the following commands. The citation example resolves MoonCite from Mooncakes on first use. The CLI and its tests need only the local modules and the MoonBit toolchain.

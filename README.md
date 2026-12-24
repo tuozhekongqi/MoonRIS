@@ -56,6 +56,8 @@ The [synthetic three-record batch](examples/recovery/main.mbt) has a missing ter
 
 ## Use the library locally
 
+Run `python -X utf8 tools/verify_package.py` from a clean Git checkout to build the library archive and install it into a fresh application. This [preflight](tools/README.md#package-preflight) uses the real `moon add` client with a temporary server on `127.0.0.1`. It verifies the installed files, runs tests and executes the [library README](lib/README.md#install-and-run) example.
+
 The module in `lib/` is versioned `0.1.0` for local use. It has not been published. For a separate application, make both modules members of a local [MoonBit workspace](https://docs.moonbitlang.com/en/stable/toolchain/moon/) as in [moon.work](moon.work). From a new directory containing an application module `app/`, run `moon work init /path/to/MoonRIS/lib app`. Add `"tuozhekongqi/moonris@0.1.0"` to the imports of the application's `moon.mod` and `"tuozhekongqi/moonris"` to the imports of `moon.pkg`. See [the example manifest](examples/recovery/moon.mod) and [package](examples/recovery/moon.pkg).
 
 ```moonbit

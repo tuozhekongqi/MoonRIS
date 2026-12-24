@@ -2,11 +2,27 @@
 
 Pure MoonBit RIS import, source-preserving recovery and normalized export. No external dependencies. Run `moon test` to check the library.
 
-## Basic use
+## Install and run
 
-Import `"tuozhekongqi/moonris"` in `moon.pkg`. A MoonBit workspace can consume the local module directly.
+In a local checkout, run `moon run examples/recovery` from the repository root. To use a released version from Mooncakes, run the following in your application module, outside the checkout, once that version is available.
+
+```sh
+moon update
+moon add tuozhekongqi/moonris@0.1.0
+```
+
+Use this `moon.pkg` for an executable and save the example below as `main.mbt`. Run `moon run .` to print one record with two authors.
 
 ```moonbit
+import {
+  "tuozhekongqi/moonris",
+}
+
+pkgtype(kind: "executable")
+```
+
+```moonbit
+///|
 fn main {
   let record = @moonris.Record("JOUR", [
     @moonris.Field("AU", "Lee, May"),
