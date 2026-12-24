@@ -31,7 +31,7 @@ pub fn write(records : ArrayView[Record]) -> Result[String, WriteError] {
       let mut line = 0
       for part in field.value.split("\n") {
         line += 1
-        if line > 1 && header(part) is Some(_) {
+        if line > 1 && header(part) is Some(h) && !h.weak_field() {
           return Err(AmbiguousContinuation(i + 1, j + 1, line))
         }
       }

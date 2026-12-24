@@ -25,6 +25,7 @@ pub(all) enum Code {
   MalformedField
   MissingSpace
   NonstandardHeader
+  AmbiguousLine
   EmptyRecord
   UnknownType
   RepeatedField

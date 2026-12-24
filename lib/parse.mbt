@@ -38,6 +38,7 @@ priv struct Pending {
   kind : String
   fields : Array[Field]
   mut active : (Line, Header)?
+  mut single_space : Bool
   seen : Map[String, Unit]
 }
 
@@ -193,7 +194,7 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
     }
     let record = records.length() + rejected.length() + 1
     match (state, h) {
-      (Outside, Some({ tag: "TY", value, warning, })) => {
+      (Outside, Some({ tag: "TY", value, warning, single_space, })) => {
         let kind = value.trim(chars=" \t")
         if kind.is_empty() {
           state = Broken(line, note(EmptyType, n))
@@ -209,6 +210,7 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
             kind: kind.to_owned(),
             fields: [],
             active: None,
+            single_space,
             seen: {},
           })
         }
@@ -225,7 +227,7 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
         .trim(chars=" \t")
         .is_empty() => cut(n, line.stop, n)
       (Broken(_, _), _) => ()
-      (Reading(p), Some({ tag: "ER", value, warning, })) =>
+      (Reading(p), Some({ tag: "ER", value, warning, .. })) =>
         if !value.trim(chars=" \t").is_empty() {
           state = Broken(p.first, note(InvalidEnd, n))
         } else {
@@ -243,7 +245,14 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
           })
           state = Outside
         }
+      (Reading(p), Some(field)) if field.weak_field() &&
+        !p.single_space &&
+        p.active is Some(_) => ignore(note(AmbiguousLine, n))
       (Reading(p), Some(field)) => {
+        // The TY or first field can establish a single-space dialect.
+        if p.active is None && field.single_space {
+          p.single_space = true
+        }
         if field.warning is Some(code) {
           ignore(note(code, n))
         }

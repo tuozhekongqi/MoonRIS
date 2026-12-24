@@ -10,6 +10,7 @@ pub(all) enum Code {
   MalformedField
   MissingSpace
   NonstandardHeader
+  AmbiguousLine
   EmptyRecord
   UnknownType
   RepeatedField
@@ -30,6 +31,7 @@ pub fn Diagnostic::is_error(self : Diagnostic) -> Bool {
   match self.code {
     MissingSpace
     | NonstandardHeader
+    | AmbiguousLine
     | EmptyRecord
     | UnknownType
     | RepeatedField => false
@@ -49,6 +51,8 @@ pub fn Diagnostic::message(self : Diagnostic) -> String {
     MalformedField => "Expected a field before continuation text"
     MissingSpace => "Missing space after the tag separator"
     NonstandardHeader => "Nonstandard tag spacing or BOM before TY"
+    AmbiguousLine =>
+      "Single-space tag in a standard record kept as continuation text"
     EmptyRecord => "Record has no fields"
     UnknownType => "Unrecognized TY value preserved"
     RepeatedField =>

@@ -38,3 +38,25 @@ test "ER followed by prose does not end an abstract" {
   assert_eq(doc.records[0].values("AB"), ["first\nER - prose\nUS -China\nlast"])
   assert_eq(doc.normalize().unwrap(), input + "\n")
 }
+
+///|
+test "single-space prose in a canonical abstract stays text, even after writing" {
+  let input = "TY  - JOUR\nAB  - Migration\nUS - China\nAI - based\nAU  - Lee\nER  -"
+  let d = @moonris.parse(input).unwrap()
+  assert_eq(d.records[0].values("AB"), ["Migration\nUS - China\nAI - based"])
+  assert_eq(d.records[0].fields.length(), 2)
+  assert_eq(d.diagnostics[0].line, 3)
+  assert_false(d.diagnostics[0].is_error())
+  assert_eq(d.normalize().unwrap(), input + "\n")
+}
+
+///|
+test "a single-space record establishes its dialect without affecting the next record" {
+  let text = "TY - JOUR\nAU - Lee\nAU - B\nER -\nTY  - GEN\nAB  - text\nUS - China\nER  -"
+  let d = @moonris.parse(text).unwrap()
+  assert_eq(d.records[0].values("AU"), ["Lee", "B"])
+  assert_eq(d.records[1].values("AB"), ["text\nUS - China"])
+  let again = @moonris.parse(d.normalize().unwrap()).unwrap()
+  assert_eq(again.records[0].values("AU"), ["Lee", "B"])
+  assert_eq(again.records[1].values("AB"), ["text\nUS - China"])
+}

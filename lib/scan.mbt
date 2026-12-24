@@ -44,6 +44,13 @@ priv struct Header {
   tag : String
   value : StringView
   warning : Code?
+  single_space : Bool
+}
+
+///|
+// In a standard record "US - China" can be ordinary unindented prose.
+fn Header::weak_field(self : Header) -> Bool {
+  self.single_space && self.tag != "TY" && self.tag != "ER"
 }
 
 ///|
@@ -77,5 +84,10 @@ fn header(line : StringView) -> Header? {
   } else {
     None
   }
-  Some({ tag, value: tail.strip_prefix(" ").unwrap_or(tail), warning, })
+  Some({
+    tag,
+    value: tail.strip_prefix(" ").unwrap_or(tail),
+    warning,
+    single_space: width == 1 && rest[0] == ' ',
+  })
 }
