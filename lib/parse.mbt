@@ -193,13 +193,13 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
     }
     let record = records.length() + rejected.length() + 1
     match (state, h) {
-      (Outside, Some({ tag: "TY", value, missing_space, })) => {
+      (Outside, Some({ tag: "TY", value, warning, })) => {
         let kind = value.trim(chars=" \t")
         if kind.is_empty() {
           state = Broken(line, note(EmptyType, n))
         } else {
-          if missing_space {
-            ignore(note(MissingSpace, n))
+          if warning is Some(code) {
+            ignore(note(code, n))
           }
           if !known_type(kind) {
             ignore(note(UnknownType, n))
@@ -225,10 +225,13 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
         .trim(chars=" \t")
         .is_empty() => cut(n, line.stop, n)
       (Broken(_, _), _) => ()
-      (Reading(p), Some({ tag: "ER", value, .. })) =>
+      (Reading(p), Some({ tag: "ER", value, warning, })) =>
         if !value.trim(chars=" \t").is_empty() {
           state = Broken(p.first, note(InvalidEnd, n))
         } else {
+          if warning is Some(code) {
+            ignore(note(code, n))
+          }
           p.flush(record, line)
           if p.fields.is_empty() {
             ignore(note(EmptyRecord, n))
@@ -241,8 +244,8 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
           state = Outside
         }
       (Reading(p), Some(field)) => {
-        if field.missing_space {
-          ignore(note(MissingSpace, n))
+        if field.warning is Some(code) {
+          ignore(note(code, n))
         }
         if field.tag is ("TI" | "DO" | "PY") {
           if p.seen.contains(field.tag) {

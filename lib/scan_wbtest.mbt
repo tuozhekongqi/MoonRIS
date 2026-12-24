@@ -22,9 +22,9 @@ test "recognize only anchored tags and consume at most one value separator" {
   let h = header("U9  -  note").unwrap()
   assert_eq(h.tag, "U9")
   assert_eq(h.value.to_owned(), " note")
-  assert_false(h.missing_space)
+  assert_true(h.warning is None)
   let tight = header("TI  -Alpha").unwrap()
-  assert_true(tight.missing_space)
+  assert_true(tight.warning is Some(MissingSpace))
   assert_eq(tight.value.to_owned(), "Alpha")
   assert_true(header("ER  -").unwrap().value.is_empty())
 }

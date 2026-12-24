@@ -43,24 +43,39 @@ fn valid_tag(tag : StringView) -> Bool {
 priv struct Header {
   tag : String
   value : StringView
-  missing_space : Bool
+  warning : Code?
 }
 
 ///|
-// A header must begin in column one. Never strip leading whitespace from prose.
-fn header(text : StringView) -> Header? {
-  if text.length() < 5 ||
-    !valid_tag(text[:2]) ||
-    text[2] != ' ' ||
-    text[3] != ' ' ||
-    text[4] != '-' {
+// Concatenated exports may contain a new BOM before TY. A BOM anywhere
+// else is ordinary content. Never trim indentation from continuation lines.
+fn header(line : StringView) -> Header? {
+  let joined = line.has_prefix("\u{feff}TY")
+  let text = if joined { line[1:] } else { line }
+  if text.length() < 4 || !valid_tag(text[:2]) {
     return None
   }
-  let tail = text[5:]
-  let value = tail.strip_prefix(" ").unwrap_or(tail)
-  Some({
-    tag: text[:2].to_owned(),
-    value,
-    missing_space: !tail.is_empty() && !tail.has_prefix(" "),
-  })
+  let rest = text[2:]
+  let sep = rest.trim_start(chars=" \t")
+  let width = rest.length() - sep.length()
+  if width == 0 || !sep.has_prefix("-") {
+    return None
+  }
+  let tail = sep[1:]
+  let tag = text[:2].to_owned()
+  let canonical = width == 2 && rest.has_prefix("  ")
+  let tight = !tail.is_empty() && !tail.has_prefix(" ")
+  // Do not interpret ordinary "ER - prose" or "US -China" as a loose tag.
+  if !canonical &&
+    (tight || (tag == "ER" && !tail.trim(chars=" \t").is_empty())) {
+    return None
+  }
+  let warning = if joined || !canonical {
+    Some(NonstandardHeader)
+  } else if tight {
+    Some(MissingSpace)
+  } else {
+    None
+  }
+  Some({ tag, value: tail.strip_prefix(" ").unwrap_or(tail), warning, })
 }

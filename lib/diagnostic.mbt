@@ -9,6 +9,7 @@ pub(all) enum Code {
   InvalidEnd
   MalformedField
   MissingSpace
+  NonstandardHeader
   EmptyRecord
   UnknownType
   RepeatedField
@@ -27,7 +28,11 @@ pub struct Diagnostic {
 /// Warnings retain their record in strict and recovery modes.
 pub fn Diagnostic::is_error(self : Diagnostic) -> Bool {
   match self.code {
-    MissingSpace | EmptyRecord | UnknownType | RepeatedField => false
+    MissingSpace
+    | NonstandardHeader
+    | EmptyRecord
+    | UnknownType
+    | RepeatedField => false
     _ => true
   }
 }
@@ -43,6 +48,7 @@ pub fn Diagnostic::message(self : Diagnostic) -> String {
     InvalidEnd => "ER must have an empty value"
     MalformedField => "Expected a field before continuation text"
     MissingSpace => "Missing space after the tag separator"
+    NonstandardHeader => "Nonstandard tag spacing or BOM before TY"
     EmptyRecord => "Record has no fields"
     UnknownType => "Unrecognized TY value preserved"
     RepeatedField =>
