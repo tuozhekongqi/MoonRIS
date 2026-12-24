@@ -1,0 +1,27 @@
+// Generated file, DON'T EDIT IT
+package "tuozhekongqi/moonris_cli/batch"
+
+import {
+  "moonbitlang/core/json",
+  "tuozhekongqi/moonris",
+}
+
+// Values
+pub async fn error(String) -> Unit
+
+pub async fn read(String) -> Batch
+
+// Errors
+
+// Types and methods
+pub struct Batch {
+  doc : @moonris.Document
+  // private fields
+}
+pub fn Batch::inspect_json(Self) -> @json.Json
+pub fn Batch::status(Self) -> Int32
+pub fn Batch::summary(Self) -> String
+
+// Type aliases
+
+// Traits

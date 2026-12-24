@@ -1,0 +1,6 @@
+import {
+  "moonbitlang/core/env",
+  "tuozhekongqi/moonris_cli/batch",
+}
+
+pkgtype(kind: "executable")
