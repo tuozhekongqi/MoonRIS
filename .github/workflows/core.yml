@@ -24,7 +24,7 @@ jobs:
           moon version --all
           moon fmt --check
           moon info
-          git diff --exit-code -- lib/pkg.generated.mbti
+          git diff --exit-code -- lib/pkg.generated.mbti examples/recovery/pkg.generated.mbti
       - name: Check, build and test
         run: |
           for target in wasm-gc wasm js native; do

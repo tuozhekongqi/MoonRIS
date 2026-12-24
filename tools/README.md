@@ -73,4 +73,6 @@ The rispy comparison uses its default parser, strips one initial BOM and enables
 
 **Four files differ in count.** JabRef's `RisImporterTest1.ris` has multiple starts and a valued ER. `RisImporterTestDoiAndJournalTitle.ris` also has a valued ER. ASReview's `baseline_reference_types.ris` includes an empty type and `baseline_tag_and_field_definitions.ris` includes a valued ER. MoonRIS quarantines these fragments. rispy emits one additional record per file.
 
+The [comparison script](corpus.py) checks these eight differences by path and category. A new difference, a missing expected difference or a count gap other than one in the documented direction fails the run. Review the source record and update the expectation and this report together when intentionally changing parser behavior or upstream revisions.
+
 **33 spans across 12 files** comprise 19 missing starts, 10 missing ends, three valued ends and one empty type. The first group includes numbering, preambles and `example_wos.ris` (Web of Science content). A span counts a retained stretch of source, not necessarily a publication. JabRef and ASReview supplied fixtures only. Their applications were not run.

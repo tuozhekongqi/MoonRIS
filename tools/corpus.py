@@ -19,6 +19,20 @@ REVISIONS = {
     "asreview/asreview": "18ccb07f8e4e437345d5837eba80cefe21d7fed0",
 }
 
+# These differences preserve whitespace or isolate malformed input. With pinned
+# fixtures and rispy, losing one is also a behavior change worth reviewing.
+JABREF = "JabRef/jabref/jablib/src/test/resources/org/jabref/logic/importer/fileformat/"
+EXPECTED_DIFFS = {
+    JABREF + "RisImporterTest8_date.ris": "author-whitespace",
+    JABREF + "RisImporterTestDate1.1.ris": "author-whitespace",
+    JABREF + "RisImporterTestDate1.2.ris": "author-whitespace",
+    JABREF + "RisImporterTestWithEmptyER.ris": "author-whitespace",
+    JABREF + "RisImporterTest1.ris": "count",
+    JABREF + "RisImporterTestDoiAndJournalTitle.ris": "count",
+    "asreview/asreview/tests/demo_data/baseline_reference_types.ris": "count",
+    "asreview/asreview/tests/demo_data/baseline_tag_and_field_definitions.ris": "count",
+}
+
 
 def get(url):
     # A file allows curl to truncate a partial response before retrying.
@@ -109,6 +123,14 @@ def compare(names, samples, results):
         codes.update(output["codes"])
         print(name, len(ref), len(actual), output["rejected"], ",".join(diff) or "-",
               ",".join(sorted(set(output["codes"]))) or "-", sep="\t")
+        expected = EXPECTED_DIFFS.get(name, "")
+        if ",".join(diff) != expected:
+            raise ValueError(f"{name}: expected {expected or 'a match'}, got {diff or 'a match'}")
+        if expected == "count" and len(ref) - len(actual) != 1:
+            raise ValueError(f"{name}: expected one fewer record than rispy, got {len(actual)} vs {len(ref)}")
+    missing = EXPECTED_DIFFS.keys() - set(names)
+    if missing:
+        raise ValueError(f"Missing differential fixtures: {sorted(missing)}")
     print(dict(totals))
     print(dict(codes))
 
