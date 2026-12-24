@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "tuozhekongqi/moonris",
+  "tuozhekongqi/moonris_cli/batch",
+  "yujieMamba/mooncite",
+}
+
+pkgtype(kind: "executable")
