@@ -21,6 +21,8 @@ pub(all) enum Code {
   MalformedField
   MissingSpace
   EmptyRecord
+  UnknownType
+  RepeatedField
 }
 
 #derive(Eq, @debug.Debug)

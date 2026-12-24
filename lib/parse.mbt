@@ -21,6 +21,106 @@ priv struct Pending {
   first : Line
   kind : String
   fields : Array[Field]
+  mut active : (Line, Header)?
+  seen : Map[String, Unit]
+}
+
+///|
+// The next header delimits the whole value, including empty continuation lines.
+// Slice it once even if the abstract contains thousands of lines.
+fn Pending::flush(self : Pending, record : Int32, next : Line) -> Unit {
+  guard self.active is Some((first, h)) else { return }
+  let input = first.text.data()
+  let stop = next.text.start_offset()
+  let raw = input[first.text.start_offset():stop]
+  let value = if next.number == first.number + 1 {
+    h.value.to_owned()
+  } else {
+    let body = input[h.value.start_offset():stop]
+    let end = if body.has_suffix("\r\n") { 2 } else { 1 }
+    body[:body.length() - end]
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+    .to_owned()
+  }
+  self.fields.push({
+    tag: h.tag,
+    value,
+    source: Some({
+      record,
+      start_line: first.number,
+      end_line: next.number - 1,
+      raw,
+    }),
+  })
+  self.active = None
+}
+
+///|
+// An open vocabulary: recognition affects warnings only.
+fn known_type(kind : StringView) -> Bool {
+  match kind {
+    "ABST"
+    | "ADVS"
+    | "AGGR"
+    | "ANCIENT"
+    | "ART"
+    | "BILL"
+    | "BLOG"
+    | "BOOK"
+    | "CASE"
+    | "CHAP"
+    | "CHART"
+    | "CLSWK"
+    | "COMP"
+    | "CONF"
+    | "CPAPER"
+    | "CTLG"
+    | "DATA"
+    | "DBASE"
+    | "DICT"
+    | "EBOOK"
+    | "ECHAP"
+    | "EDBOOK"
+    | "EJOUR"
+    | "ELEC"
+    | "ENCYC"
+    | "EQUA"
+    | "FIGURE"
+    | "GEN"
+    | "GOVDOC"
+    | "GRNT"
+    | "HEAR"
+    | "ICOMM"
+    | "INPR"
+    | "INTV"
+    | "JFULL"
+    | "JOUR"
+    | "LEGAL"
+    | "MANSCPT"
+    | "MAP"
+    | "MGZN"
+    | "MPCT"
+    | "MULTI"
+    | "MUSIC"
+    | "NEWS"
+    | "PAMP"
+    | "PAT"
+    | "PCOMM"
+    | "RPRT"
+    | "SER"
+    | "SLIDE"
+    | "SOUND"
+    | "STAND"
+    | "STAT"
+    | "THES"
+    | "UNBILL"
+    | "UNPB"
+    | "UNPD"
+    | "VIDEO"
+    | "WEB" => true
+    _ => false
+  }
 }
 
 ///|
@@ -48,7 +148,16 @@ pub fn parse(input : String) -> Result[Document, Diagnostic] {
         if missing_space {
           diagnostics.push(issue(MissingSpace))
         }
-        current = Some({ first: line, kind: kind.to_owned(), fields: [], })
+        if !known_type(kind) {
+          diagnostics.push(issue(UnknownType))
+        }
+        current = Some({
+          first: line,
+          kind: kind.to_owned(),
+          fields: [],
+          active: None,
+          seen: {},
+        })
       }
       (None, Some({ tag: "ER", .. })) => return Err(issue(UnexpectedER))
       (None, _) =>
@@ -59,6 +168,7 @@ pub fn parse(input : String) -> Result[Document, Diagnostic] {
         if !value.trim(chars=" \t").is_empty() {
           return Err(issue(InvalidEnd))
         }
+        p.flush(record, line)
         if p.fields.is_empty() {
           diagnostics.push(issue(EmptyRecord))
         }
@@ -73,13 +183,19 @@ pub fn parse(input : String) -> Result[Document, Diagnostic] {
         if h.missing_space {
           diagnostics.push(issue(MissingSpace))
         }
-        p.fields.push({
-          tag: h.tag,
-          value: h.value.to_owned(),
-          source: Some(span(record, line, line)),
-        })
+        if h.tag is ("TI" | "DO" | "PY") {
+          if p.seen.contains(h.tag) {
+            diagnostics.push(issue(RepeatedField))
+          }
+          p.seen[h.tag] = ()
+        }
+        p.flush(record, line)
+        p.active = Some((line, h))
       }
-      (Some(_), None) => return Err(issue(MalformedField))
+      (Some(p), None) =>
+        if p.active is None && !line.text.trim(chars=" \t").is_empty() {
+          return Err(issue(MalformedField))
+        }
     }
   }
   if current is Some(_) {

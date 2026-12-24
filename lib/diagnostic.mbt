@@ -10,6 +10,8 @@ pub(all) enum Code {
   MalformedField
   MissingSpace
   EmptyRecord
+  UnknownType
+  RepeatedField
 }
 
 ///|
@@ -25,7 +27,7 @@ pub struct Diagnostic {
 /// Warnings retain their record in strict and recovery modes.
 pub fn Diagnostic::is_error(self : Diagnostic) -> Bool {
   match self.code {
-    MissingSpace | EmptyRecord => false
+    MissingSpace | EmptyRecord | UnknownType | RepeatedField => false
     _ => true
   }
 }
@@ -42,5 +44,8 @@ pub fn Diagnostic::message(self : Diagnostic) -> String {
     MalformedField => "Expected a field before continuation text"
     MissingSpace => "Missing space after the tag separator"
     EmptyRecord => "Record has no fields"
+    UnknownType => "Unrecognized TY value preserved"
+    RepeatedField =>
+      "Repeated TI, DO or PY preserved; check for a missing record boundary"
   }
 }
