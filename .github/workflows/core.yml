@@ -1,4 +1,4 @@
-name: MoonRIS core
+name: MoonRIS
 
 on:
   push:
@@ -37,3 +37,63 @@ jobs:
       - name: Check local archive contents
         working-directory: lib
         run: moon package --list --frozen
+      - name: Check the offline CLI workspace
+        working-directory: cli
+        run: |
+          moon fmt --check
+          moon check --target wasm --deny-warn --frozen
+          moon build --target wasm --deny-warn --frozen
+          moon test --target wasm --deny-warn --frozen
+          moon info --target wasm --frozen
+          git diff --exit-code -- . ../lib
+      - name: Test files, return codes and concurrent exports
+        run: python3 -X utf8 tools/test_cli.py
+
+  citations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the default MoonBit toolchain
+        run: |
+          set -eo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Resolve MoonCite and verify the example workspace
+        working-directory: examples/mooncite
+        run: |
+          moon version --all
+          moon update
+          moon check --target wasm --deny-warn
+          moon tree
+          moon fmt --check
+          moon build --target wasm --deny-warn --frozen
+          moon test --target wasm --deny-warn --frozen
+          moon info --target wasm --frozen
+          git diff --exit-code
+      - name: Check the rendered files and all three scenarios
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          source "$RUNNER_TEMP/verify/bin/activate"
+          python -m pip install jsonschema==4.25.1
+          python -X utf8 tools/test_cite.py
+          python -X utf8 tools/demo.py --schema
+
+  public-corpus:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the default MoonBit toolchain
+        run: |
+          set -eo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Compare pinned public exports and rendered metadata
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          source "$RUNNER_TEMP/verify/bin/activate"
+          python -m pip install rispy==0.10.0 jsonschema==4.25.1
+          python -X utf8 tools/public_demo.py
+          python -X utf8 tools/corpus.py --cli

@@ -1,4 +1,5 @@
 """Compare MoonRIS with rispy 0.10.0, keeping third-party text out of the repo."""
+import argparse
 import hashlib
 import io
 import json
@@ -112,6 +113,59 @@ def compare(names, samples, results):
     print(dict(codes))
 
 
+def compare_files(names, samples, results):
+    """Cross-check the CLI against the independent in-memory MoonBit probe."""
+    from commands import build, invoke
+    from demo import fields, inspect, read, require
+
+    cli = build("cli")
+    counts = Counter()
+    with tempfile.TemporaryDirectory(prefix="moonris-split-") as folder:
+        source = Path(folder) / "input.ris"
+        for index, (name, text, ref) in enumerate(zip(names, samples, results, strict=True)):
+            data = text.encode("utf-8")
+            source.write_bytes(data)
+            out = Path(folder) / str(index)
+            expected = int(ref["rejected"] > 0)
+            invoke(cli, "split", source, out, expected=expected)
+            report = read(out / "report.json")
+            require(report["counts"]["valid"] == len(ref["records"]) and
+                    report["counts"]["rejected"] == ref["rejected"], f"{name}: counts")
+            require([d["code"] for d in report["diagnostics"]] == ref["codes"], f"{name}: codes")
+            raw = (out / "rejected.raw").read_bytes()
+            offset = bad = 0
+            for span in report["spans"]:
+                size = span["byte_length"]
+                require(size > 0 and span["input_offset"] == offset, f"{name}: source offset")
+                if span["status"] == "rejected":
+                    require(span["rejected_offset"] == bad and
+                            raw[bad:bad + size] == data[offset:offset + size], f"{name}: raw bytes")
+                    bad += size
+                offset += size
+            require(offset == len(data) and bad == len(raw), f"{name}: incomplete byte coverage")
+            valid = out / "valid.ris"
+            invoke(cli, "check", "--strict", valid)
+            saved = inspect(cli, valid)["records"]
+            for row, wanted in zip(saved, ref["records"], strict=True):
+                pairs = fields(row)
+                require(row["kind"] == wanted["kind"] and
+                        [v for t, v in pairs if t == "AU"] == wanted["authors"] and
+                        [v for t, v in pairs if t == "TI"] == wanted["titles"],
+                        f"{name}: saved metadata")
+            invoke(cli, "split", valid, out / "again")
+            require(valid.read_bytes() == (out / "again/valid.ris").read_bytes(),
+                    f"{name}: normalization changed")
+            require(source.read_bytes() == data, f"{name}: input changed")
+            counts.update(files=1, bytes=len(data), quarantined_bytes=bad, with_rejections=expected)
+    print("CLI", dict(counts))
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cli", action="store_true", help="also verify file-level splits")
+    args = parser.parse_args()
     names, samples = fetch()
-    compare(names, samples, run(samples))
+    results = run(samples)
+    compare(names, samples, results)
+    if args.cli:
+        compare_files(names, samples, results)

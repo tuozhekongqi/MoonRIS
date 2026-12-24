@@ -30,10 +30,12 @@ On 2026-12-24 the Windows wasm run produced the following results.
 Run from the repository root with MoonBit, curl (7.71+), Python and uv available.
 
 ```sh
-uv run --no-project --with rispy==0.10.0 python -X utf8 tools/corpus.py
+uv run --no-project --with rispy==0.10.0 python -X utf8 tools/corpus.py --cli
 ```
 
 The optional test needs network access. It checks each file against its pinned Git blob, decodes UTF-8 without dropping the initial BOM and runs a separate MoonBit consumer using `moon work`. The runner creates the input module with `moon tool embed` in a temporary directory. Only comparison results are printed. No upstream records or abstracts are distributed with MoonRIS.
+
+With `--cli`, the runner also checks the built CLI against that consumer. It compares exit codes, record counts, diagnostics and saved titles and authors, verifies every input and rejection byte range, strictly checks the exported RIS and splits it again to test idempotence. The 51-file run covered 1,106,678 input bytes and 23,849 quarantined bytes across 12 files. Omit the flag to run the library comparison alone. The manual GitHub Actions workflow runs the public checks separately from ordinary pull request tests.
 
 ### 2026-12-24 snapshot
 
