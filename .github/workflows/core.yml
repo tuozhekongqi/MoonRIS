@@ -1,0 +1,37 @@
+name: MoonRIS core
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the default MoonBit toolchain
+        run: |
+          set -eo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s latest
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify formatting and public API
+        run: |
+          moon version --all
+          moon fmt --check
+          moon info
+          git diff --exit-code -- lib/pkg.generated.mbti
+      - name: Check, build and test
+        run: |
+          for target in wasm-gc wasm js native; do
+            moon check --target "$target" --deny-warn
+            moon build --target "$target" --deny-warn
+            moon test --target "$target" --deny-warn
+          done
+      - name: Check local archive contents
+        working-directory: lib
+        run: moon package --list --frozen
