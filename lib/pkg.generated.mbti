@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "tuozhekongqi/moonris"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Field {
+  tag : String
+  value : String
+}
+pub fn Field::Field(String, String) -> Self
+
+pub struct Record {
+  kind : String
+  fields : ReadOnlyArray[Field]
+}
+pub fn Record::Record(String, ArrayView[Field]) -> Self
+pub fn Record::values(Self, String) -> Array[String]
+
+// Type aliases
+
+// Traits
