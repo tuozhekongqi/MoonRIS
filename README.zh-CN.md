@@ -6,9 +6,11 @@ MoonRIS 是纯 MoonBit 实现的 RIS 文献读写库。批量文件中某条记�
 
 ## 一次运行三个场景
 
-安装 [MoonBit](https://www.moonbitlang.com/download/) 和 Python 3.10 以上版本。在仓库根目录执行以下命令，Windows 也可把 `python` 换成 `py -3`。
+安装 Git、[MoonBit](https://www.moonbitlang.com/download/) 和 Python 3.10 以上版本。首次使用可执行以下命令，Windows 也可把 `python` 换成 `py -3`。
 
 ```sh
+git clone https://github.com/tuozhekongqi/MoonRIS.git
+cd MoonRIS
 python -X utf8 tools/demo.py
 ```
 

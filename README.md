@@ -6,9 +6,11 @@ MoonRIS reads and writes RIS bibliography data in pure MoonBit. When a missing `
 
 ## Run three file scenarios
 
-Install [MoonBit](https://www.moonbitlang.com/download/) and Python 3.10+ and run this command at the repository root. Python drives the checks. All parsing, file handling, conversion and rendering run in MoonBit.
+Install Git, [MoonBit](https://www.moonbitlang.com/download/) and Python 3.10+. Python drives the checks. All parsing, file handling, conversion and rendering run in MoonBit.
 
 ```sh
+git clone https://github.com/tuozhekongqi/MoonRIS.git
+cd MoonRIS
 python -X utf8 tools/demo.py
 ```
 
