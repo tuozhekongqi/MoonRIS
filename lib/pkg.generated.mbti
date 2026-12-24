@@ -10,6 +10,8 @@ pub fn parse(String) -> Result[Document, Diagnostic]
 
 pub fn recover(String) -> Document
 
+pub fn write(ArrayView[Record]) -> Result[String, WriteError]
+
 // Errors
 
 // Types and methods
@@ -42,6 +44,7 @@ pub struct Document {
   diagnostics : ReadOnlyArray[Diagnostic]
   // private fields
 }
+pub fn Document::normalize(Self) -> Result[String, WriteError]
 pub fn Document::original(Self) -> String
 pub fn Document::parts(Self) -> Array[Part]
 
@@ -77,6 +80,14 @@ pub struct Source {
   start_line : Int32
   end_line : Int32
   raw : StringView
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WriteError {
+  InvalidType(Int32)
+  InvalidTag(Int32, Int32)
+  AmbiguousContinuation(Int32, Int32, Int32)
+  RejectedInput(Int32)
 }
 
 // Type aliases

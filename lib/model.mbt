@@ -17,9 +17,20 @@ pub struct Field {
 }
 
 ///|
-/// Create a field without source metadata. Encoding validates the tag and value.
+fn logical_text(text : StringView) -> String {
+  if !text.contains_char('\r') {
+    return text.to_owned()
+  }
+  text
+  .replace_all(old="\r\n", new="\n")
+  .replace_all(old="\r", new="\n")
+  .to_owned()
+}
+
+///|
+/// Create a field without source metadata. CRLF and CR become logical LF.
 pub fn Field::Field(tag : String, value : String) -> Field {
-  { tag, value, source: None, }
+  { tag, value: logical_text(value), source: None, }
 }
 
 ///|

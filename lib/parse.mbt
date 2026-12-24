@@ -54,10 +54,7 @@ fn Pending::flush(self : Pending, record : Int32, next : Line) -> Unit {
   } else {
     let body = input[h.value.start_offset():stop]
     let end = if body.has_suffix("\r\n") { 2 } else { 1 }
-    body[:body.length() - end]
-    .replace_all(old="\r\n", new="\n")
-    .replace_all(old="\r", new="\n")
-    .to_owned()
+    logical_text(body[:body.length() - end])
   }
   self.fields.push({
     tag: h.tag,
