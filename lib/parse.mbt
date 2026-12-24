@@ -1,6 +1,7 @@
 ///|
 /// Records in source order and any diagnostics encountered while reading.
 pub struct Document {
+  priv input : String
   records : ReadOnlyArray[Record]
   rejected : ReadOnlyArray[Rejected]
   diagnostics : ReadOnlyArray[Diagnostic]
@@ -267,6 +268,7 @@ fn read(input : String, fail_fast~ : Bool) -> Document {
     cut(last_line, input.length(), last_line)
   }
   {
+    input,
     records: ReadOnlyArray::from_array(records),
     rejected: ReadOnlyArray::from_array(rejected),
     diagnostics: ReadOnlyArray::from_array(diagnostics),

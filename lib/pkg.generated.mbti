@@ -40,7 +40,10 @@ pub struct Document {
   records : ReadOnlyArray[Record]
   rejected : ReadOnlyArray[Rejected]
   diagnostics : ReadOnlyArray[Diagnostic]
+  // private fields
 }
+pub fn Document::original(Self) -> String
+pub fn Document::parts(Self) -> Array[Part]
 
 pub struct Field {
   tag : String
@@ -48,6 +51,13 @@ pub struct Field {
   source : Source?
 }
 pub fn Field::Field(String, String) -> Self
+
+pub(all) enum Part {
+  Gap(StringView)
+  Accepted(Source)
+  Quarantined(Source)
+}
+pub fn Part::raw(Self) -> StringView
 
 pub struct Record {
   kind : String
