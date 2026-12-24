@@ -2,17 +2,32 @@
 /// Records in source order and any diagnostics encountered while reading.
 pub struct Document {
   records : ReadOnlyArray[Record]
+  rejected : ReadOnlyArray[Rejected]
   diagnostics : ReadOnlyArray[Diagnostic]
 }
 
 ///|
-fn span(record : Int32, first : Line, last : Line) -> Source {
+/// A quarantined source range with its first structural error.
+pub struct Rejected {
+  source : Source
+  error : Diagnostic
+}
+
+///|
+priv enum State {
+  Outside
+  Reading(Pending)
+  Broken(Line, Diagnostic)
+}
+
+///|
+fn span(record : Int32, first : Line, end_line : Int32, stop : Int32) -> Source {
   let input = first.text.data()
   {
     record,
     start_line: first.number,
-    end_line: last.number,
-    raw: input[first.text.start_offset():last.stop],
+    end_line,
+    raw: input[first.text.start_offset():stop],
   }
 }
 
@@ -124,89 +139,136 @@ fn known_type(kind : StringView) -> Bool {
 }
 
 ///|
-/// Parse a complete string, stopping at the first structural error.
+/// Stop at the first structural error. A successful document has no rejections.
 pub fn parse(input : String) -> Result[Document, Diagnostic] {
-  let records = []
+  let doc = read(input, fail_fast=true)
+  match doc.diagnostics.last() {
+    Some(d) if d.is_error() => Err(d)
+    _ => Ok(doc)
+  }
+}
+
+///|
+/// Quarantine damaged spans, resuming at the next TY or after an empty ER.
+pub fn recover(input : String) -> Document {
+  read(input, fail_fast=false)
+}
+
+///|
+fn read(input : String, fail_fast~ : Bool) -> Document {
+  let records : Array[Record] = []
+  let rejected : Array[Rejected] = []
   let diagnostics : Array[Diagnostic] = []
-  let mut current : Pending? = None
+  let mut state = Outside
   let mut last_line = 0
-  for line in lines(input) {
-    let record = records.length() + 1
-    last_line = line.number
-    let issue = (code : Code) => Diagnostic::{
+
+  fn note(code : Code, line : Int32) -> Diagnostic {
+    let d = Diagnostic::{
       code,
-      record,
-      line: line.number,
+      record: records.length() + rejected.length() + 1,
+      line,
     }
-    match (current, header(line.text)) {
-      (Some(_), Some({ tag: "TY", .. })) => return Err(issue(MissingER))
-      (None, Some({ tag: "TY", value, missing_space, })) => {
+    diagnostics.push(d)
+    d
+  }
+
+  // A new TY belongs to the next record, even when it exposes a missing ER.
+  fn cut(end_line : Int32, stop : Int32, detection : Int32) -> Unit {
+    let (first, error) = match state {
+      Outside => return
+      Reading(p) => (p.first, note(MissingER, detection))
+      Broken(first, error) => (first, error)
+    }
+    rejected.push({ source: span(error.record, first, end_line, stop), error, })
+    state = Outside
+  }
+
+  for line in lines(input) {
+    let h = header(line.text)
+    let n = line.number
+    last_line = n
+    if h is Some({ tag: "TY", .. }) {
+      cut(n - 1, line.text.start_offset(), n)
+      if fail_fast && !rejected.is_empty() {
+        break
+      }
+    }
+    let record = records.length() + rejected.length() + 1
+    match (state, h) {
+      (Outside, Some({ tag: "TY", value, missing_space, })) => {
         let kind = value.trim(chars=" \t")
         if kind.is_empty() {
-          return Err(issue(EmptyType))
-        }
-        if missing_space {
-          diagnostics.push(issue(MissingSpace))
-        }
-        if !known_type(kind) {
-          diagnostics.push(issue(UnknownType))
-        }
-        current = Some({
-          first: line,
-          kind: kind.to_owned(),
-          fields: [],
-          active: None,
-          seen: {},
-        })
-      }
-      (None, Some({ tag: "ER", .. })) => return Err(issue(UnexpectedER))
-      (None, _) =>
-        if !line.text.trim(chars=" \t").is_empty() {
-          return Err(issue(MissingTY))
-        }
-      (Some(p), Some({ tag: "ER", value, .. })) => {
-        if !value.trim(chars=" \t").is_empty() {
-          return Err(issue(InvalidEnd))
-        }
-        p.flush(record, line)
-        if p.fields.is_empty() {
-          diagnostics.push(issue(EmptyRecord))
-        }
-        records.push(Record::{
-          kind: p.kind,
-          fields: ReadOnlyArray::from_array(p.fields),
-          source: Some(span(record, p.first, line)),
-        })
-        current = None
-      }
-      (Some(p), Some(h)) => {
-        if h.missing_space {
-          diagnostics.push(issue(MissingSpace))
-        }
-        if h.tag is ("TI" | "DO" | "PY") {
-          if p.seen.contains(h.tag) {
-            diagnostics.push(issue(RepeatedField))
+          state = Broken(line, note(EmptyType, n))
+        } else {
+          if missing_space {
+            ignore(note(MissingSpace, n))
           }
-          p.seen[h.tag] = ()
+          if !known_type(kind) {
+            ignore(note(UnknownType, n))
+          }
+          state = Reading({
+            first: line,
+            kind: kind.to_owned(),
+            fields: [],
+            active: None,
+            seen: {},
+          })
+        }
+      }
+      (Outside, Some({ tag: "ER", .. })) => {
+        state = Broken(line, note(UnexpectedER, n))
+        cut(n, line.stop, n)
+      }
+      (Outside, _) =>
+        if !line.text.trim(chars=" \t").is_empty() {
+          state = Broken(line, note(MissingTY, n))
+        }
+      (Broken(_, _), Some({ tag: "ER", value, .. })) if value
+        .trim(chars=" \t")
+        .is_empty() => cut(n, line.stop, n)
+      (Broken(_, _), _) => ()
+      (Reading(p), Some({ tag: "ER", value, .. })) =>
+        if !value.trim(chars=" \t").is_empty() {
+          state = Broken(p.first, note(InvalidEnd, n))
+        } else {
+          p.flush(record, line)
+          if p.fields.is_empty() {
+            ignore(note(EmptyRecord, n))
+          }
+          records.push({
+            kind: p.kind,
+            fields: ReadOnlyArray::from_array(p.fields),
+            source: Some(span(record, p.first, n, line.stop)),
+          })
+          state = Outside
+        }
+      (Reading(p), Some(field)) => {
+        if field.missing_space {
+          ignore(note(MissingSpace, n))
+        }
+        if field.tag is ("TI" | "DO" | "PY") {
+          if p.seen.contains(field.tag) {
+            ignore(note(RepeatedField, n))
+          }
+          p.seen[field.tag] = ()
         }
         p.flush(record, line)
-        p.active = Some((line, h))
+        p.active = Some((line, field))
       }
-      (Some(p), None) =>
+      (Reading(p), None) =>
         if p.active is None && !line.text.trim(chars=" \t").is_empty() {
-          return Err(issue(MalformedField))
+          state = Broken(p.first, note(MalformedField, n))
         }
     }
+    if fail_fast && (state is Broken(_, _) || !rejected.is_empty()) {
+      break
+    }
+  } nobreak {
+    cut(last_line, input.length(), last_line)
   }
-  if current is Some(_) {
-    return Err({
-      code: MissingER,
-      record: records.length() + 1,
-      line: last_line,
-    })
-  }
-  Ok({
+  {
     records: ReadOnlyArray::from_array(records),
+    rejected: ReadOnlyArray::from_array(rejected),
     diagnostics: ReadOnlyArray::from_array(diagnostics),
-  })
+  }
 }

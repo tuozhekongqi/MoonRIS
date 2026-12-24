@@ -8,6 +8,8 @@ import {
 // Values
 pub fn parse(String) -> Result[Document, Diagnostic]
 
+pub fn recover(String) -> Document
+
 // Errors
 
 // Types and methods
@@ -36,6 +38,7 @@ pub fn Diagnostic::message(Self) -> String
 
 pub struct Document {
   records : ReadOnlyArray[Record]
+  rejected : ReadOnlyArray[Rejected]
   diagnostics : ReadOnlyArray[Diagnostic]
 }
 
@@ -53,6 +56,11 @@ pub struct Record {
 }
 pub fn Record::Record(String, ArrayView[Field]) -> Self
 pub fn Record::values(Self, String) -> Array[String]
+
+pub struct Rejected {
+  source : Source
+  error : Diagnostic
+}
 
 pub struct Source {
   record : Int32
