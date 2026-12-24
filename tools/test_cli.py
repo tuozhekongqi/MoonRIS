@@ -1,5 +1,6 @@
 """File-level tests against the compiled CLI. Run with Python 3.10+."""
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +52,68 @@ class FileTests(unittest.TestCase):
         info = json.loads(invoke(self.cli, "inspect", self.source).stdout)
         self.assertEqual(info["counts"]["total"], 0)
         self.assertEqual(info["records"], [])
+
+    def test_split_indexes_original_bytes_and_quarantine(self):
+        first = "TY  - JOUR\r\nTI  - 🚲坏\r".encode()
+        second = "ER  -".encode()
+        valid = "TY  - JOUR\nTI  - 好✅\r\nER  -\r\n".encode()
+        data = b"\xef\xbb\xbf\r\n" + first + valid + b"\n" + second
+        self.source.write_bytes(data)
+        target = self.root / "分流 结果"
+        invoke(self.cli, "split", self.source, target, expected=1)
+        report = json.loads((target / "report.json").read_bytes())
+        raw = (target / "rejected.raw").read_bytes()
+        self.assertEqual(raw, first + second)
+        self.assertEqual((target / "valid.ris").read_bytes(), valid.replace(b"\r\n", b"\n"))
+        self.assertEqual(report["counts"]["rejected"], 2)
+        self.assertEqual([d["code"] for d in report["diagnostics"]], ["MissingER", "UnexpectedER"])
+        self.assertEqual([s["status"] for s in report["spans"]],
+                         ["gap", "rejected", "valid", "gap", "rejected"])
+        offset = bad_offset = 0
+        for span in report["spans"]:
+            self.assertEqual(span["input_offset"], offset)
+            size = span["byte_length"]
+            if span["status"] == "rejected":
+                self.assertEqual(span["rejected_offset"], bad_offset)
+                self.assertEqual(data[offset:offset + size], raw[bad_offset:bad_offset + size])
+                bad_offset += size
+            offset += size
+        self.assertEqual((offset, bad_offset), (len(data), len(raw)))
+        self.assertEqual(self.source.read_bytes(), data)
+        invoke(self.cli, "check", target / "valid.ris")
+
+    def test_no_overwrite_and_no_partial_destination(self):
+        target = self.root / "output"
+        self.source.write_bytes(b"\xff")
+        invoke(self.cli, "split", self.source, target, expected=2)
+        self.assertFalse(target.exists())
+        valid = b"TY  - JOUR\nTI  - A\nER  -\n"
+        self.source.write_bytes(valid)
+        invoke(self.cli, "split", self.source, self.source, expected=2)
+        invoke(self.cli, "split", self.source, target / "missing", expected=2)
+        target.mkdir()
+        invoke(self.cli, "split", self.source, target, expected=2)
+        self.assertEqual(list(target.iterdir()), [])
+        (target / "report.json").write_bytes(b"original")
+        invoke(self.cli, "split", self.source, target, expected=2)
+        self.assertEqual((target / "report.json").read_bytes(), b"original")
+        self.assertEqual(self.source.read_bytes(), valid)
+        self.assertEqual(set(self.root.iterdir()), {target, self.source})
+
+    def test_concurrent_writers_publish_one_complete_directory(self):
+        target = self.root / "exclusive"
+        valid = b"TY  - JOUR\nTI  - X\nER  -\n"
+        self.source.write_bytes(valid)
+        command = ["moonrun", self.cli, "--", "split", self.source, target]
+        children = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    for _ in range(2)]
+        for child in children:
+            child.communicate(timeout=30)
+        self.assertEqual(sorted(p.returncode for p in children), [0, 2])
+        self.assertEqual((target / "valid.ris").read_bytes(), valid)
+        self.assertEqual((target / "rejected.raw").read_bytes(), b"")
+        self.assertEqual(json.loads((target / "report.json").read_bytes())["counts"]["valid"], 1)
+        self.assertEqual(set(self.root.iterdir()), {target, self.source})
 
 
 if __name__ == "__main__":

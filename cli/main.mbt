@@ -2,6 +2,7 @@
 const USAGE =
   #|Usage: moonris inspect <input.ris>
   #|       moonris check <input.ris>
+  #|       moonris split <input.ris> <new-directory>
 
 ///|
 async fn run(args : ArrayView[String]) -> Int32 {
@@ -17,6 +18,13 @@ async fn run(args : ArrayView[String]) -> Int32 {
       } else {
         println(batch.summary())
       }
+      batch.status()
+    }
+    ["split", input, output] => {
+      let batch = @batch.read(input)
+      batch.split(output)
+      println(batch.summary())
+      println("已写入 \{output}（valid.ris、rejected.raw、report.json）")
       batch.status()
     }
     _ => {

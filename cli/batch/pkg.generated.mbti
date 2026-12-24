@@ -19,6 +19,7 @@ pub struct Batch {
   // private fields
 }
 pub fn Batch::inspect_json(Self) -> @json.Json
+pub async fn Batch::split(Self, String, extra? : Map[String, String]) -> Unit
 pub fn Batch::status(Self) -> Int32
 pub fn Batch::summary(Self) -> String
 

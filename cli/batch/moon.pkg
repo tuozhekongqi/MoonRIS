@@ -1,8 +1,17 @@
 import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",
+  "moonbitlang/core/buffer",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/hex",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/path",
   "tuozhekongqi/moonris",
 }
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/test",
+} for "wbtest"
