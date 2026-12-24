@@ -1,5 +1,32 @@
 # Differential test report
 
+## File and citation checks
+
+From the repository root, with MoonBit and Python 3.10+ on PATH, run the following commands. The citation example resolves MoonCite from Mooncakes on first use. The CLI and its tests need only the local modules and the MoonBit toolchain.
+
+```sh
+python -X utf8 tools/test_cli.py
+python -X utf8 tools/test_cite.py
+python -X utf8 tools/demo.py
+```
+
+For Draft 7 validation and an independent comparison against real exports, install [uv](https://docs.astral.sh/uv/) and curl. These two commands isolate test dependencies from the application.
+
+```sh
+uv run --no-project --with jsonschema==4.25.1 python -X utf8 tools/demo.py --schema
+uv run --no-project --with rispy==0.10.0 --with jsonschema==4.25.1 python -X utf8 tools/public_demo.py
+```
+
+The [pinned schema](schema/README.md) and [jsonschema 4.25.1](https://pypi.org/project/jsonschema/4.25.1/) are MIT-licensed test assets and tooling. The second command fetches two [ASReview](https://github.com/asreview/asreview/tree/18ccb07f8e4e437345d5837eba80cefe21d7fed0) exports into a temporary directory and verifies their SHA-256 values. To rerun with local copies, append `--cache <directory>` with both original filenames. No abstracts are committed.
+
+On 2026-12-24 the Windows wasm run produced the following results.
+
+- [`_baseline.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/tests/demo_data/_baseline.ris) contained 100 JOUR records. Types, titles, 648 authors, 390 keywords, years, DOIs and journal names matched rispy 0.10.0 in order. All tag/value pairs survived normalized export. All 98 abstracts matched the source lines. For records 11, 18, 59, 64, 81, 91, 95 and 96, rispy folded continuation whitespace. MoonRIS kept the line breaks and indentation.
+- All 100 CSL items passed the schema check. Each rendered line included the corresponding authors, title, journal, year and DOI. The conversion report logged 100 year-precision dates and 1,803 fields outside this example's mapping. No record was skipped.
+- [`ris_many_authors.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/tests/data/ris_many_authors.ris) preserved the complete 7,456-value AU sequence.
+
+## Full corpus
+
 Run from the repository root with MoonBit, curl (7.71+), Python and uv available.
 
 ```sh
@@ -8,7 +35,7 @@ uv run --no-project --with rispy==0.10.0 python -X utf8 tools/corpus.py
 
 The optional test needs network access. It checks each file against its pinned Git blob, decodes UTF-8 without dropping the initial BOM and runs a separate MoonBit consumer using `moon work`. The runner creates the input module with `moon tool embed` in a temporary directory. Only comparison results are printed. No upstream records or abstracts are distributed with MoonRIS.
 
-## 2026-12-24 snapshot
+### 2026-12-24 snapshot
 
 Windows x64, MoonBit compiler `v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, wasm-gc, Python 3.14, [rispy 0.10.0](https://pypi.org/project/rispy/0.10.0/). The first column links to the exact source revisions. License links describe repository code. Third-party abstracts and records may carry separate rights.
 

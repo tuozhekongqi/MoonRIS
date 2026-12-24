@@ -1,5 +1,6 @@
 """Exercise the actual MoonRIS and MoonCite executables on three small fixtures."""
 import argparse
+import hashlib
 import json
 import tempfile
 from pathlib import Path
@@ -17,6 +18,18 @@ def require(condition, reason):
 
 def read(path):
     return json.loads(path.read_bytes())
+
+
+def verify_schema(items):
+    from jsonschema import Draft7Validator
+
+    source = (ROOT / "tools/schema/csl-data.json").read_bytes()
+    require(hashlib.sha256(source).hexdigest() ==
+            "23b2c062d7526060f4631bb04b4b3ba237e488484253e327bd00fa691861b811",
+            "CSL schema checksum mismatch")
+    schema = json.loads(source)
+    Draft7Validator.check_schema(schema)
+    Draft7Validator(schema).validate(items)
 
 
 def fields(record):
@@ -120,6 +133,7 @@ def citations(cite, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="new output directory (default: fresh temp folder)")
+    parser.add_argument("--schema", action="store_true", help="also check Draft 7 with jsonschema")
     args = parser.parse_args()
     cli = build("cli")
     cite = build("examples/mooncite", frozen=False)
@@ -132,6 +146,9 @@ def main():
     batch_import(cli, root / "01-import")
     recover(cli, root / "02-recovery")
     citations(cite, root / "03-citations")
+    if args.schema:
+        verify_schema(read(root / "03-citations/items.json"))
+        print("CSL-JSON Schema 校验通过。")
 
 
 if __name__ == "__main__":
