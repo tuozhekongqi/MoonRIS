@@ -53,6 +53,19 @@ class FileTests(unittest.TestCase):
         self.assertEqual(info["counts"]["total"], 0)
         self.assertEqual(info["records"], [])
 
+    def test_strict_stops_at_first_error_and_accepts_warnings(self):
+        self.source.write_bytes(b"TY  - JOUR\nTI  -X\nER  -\n")
+        info = invoke(self.cli, "check", "--strict", self.source)
+        self.assertIn(b"MissingSpace", info.stdout)
+        self.source.write_bytes(b"TY  - JOUR\nTI  - X\nTY  - JOUR\nER  -\nER  -")
+        first = invoke(self.cli, "check", "--strict", self.source, expected=1).stdout
+        self.assertIn(b"MissingER", first)
+        self.assertNotIn(b"UnexpectedER", first)
+        all_issues = invoke(self.cli, "check", self.source, expected=1).stdout
+        self.assertIn(b"MissingER", all_issues)
+        self.assertIn(b"UnexpectedER", all_issues)
+        invoke(self.cli, "check", "--strict", expected=2)
+
     def test_split_indexes_original_bytes_and_quarantine(self):
         first = "TY  - JOUR\r\nTI  - 🚲坏\r".encode()
         second = "ER  -".encode()

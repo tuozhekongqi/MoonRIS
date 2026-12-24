@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub async fn check_strict(String) -> Result[String, String]
+
 pub async fn error(String) -> Unit
 
 pub async fn read(String) -> Batch

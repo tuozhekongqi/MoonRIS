@@ -6,18 +6,32 @@ pub struct Batch {
 }
 
 ///|
-fn decode(input : Bytes) -> Batch raise {
-  let text = @utf8.decode(input, ignore_bom=false) catch {
+fn decode_text(input : Bytes) -> String raise {
+  @utf8.decode(input, ignore_bom=false) catch {
     _ =>
       fail("Invalid UTF-8. Convert the source file to UTF-8 before importing.")
   }
-  { input, doc: @moonris.recover(text), }
+}
+
+///|
+fn decode(input : Bytes) -> Batch raise {
+  { input, doc: @moonris.recover(decode_text(input)), }
 }
 
 ///|
 /// Decode strictly before creating any output.
 pub async fn read(path : String) -> Batch {
   decode(@fs.read_binary(path))
+}
+
+///|
+/// Stop at the first structural error. Decoding and I/O errors still raise.
+pub async fn check_strict(path : String) -> Result[String, String] {
+  let input = @fs.read_binary(path)
+  match @moonris.parse(decode_text(input)) {
+    Ok(doc) => Ok(Batch::{ input, doc, }.summary())
+    Err(d) => Err(problem(d))
+  }
 }
 
 ///|

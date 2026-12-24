@@ -1,7 +1,7 @@
 ///|
 const USAGE =
   #|Usage: moonris inspect <input.ris>
-  #|       moonris check <input.ris>
+  #|       moonris check [--strict] <input.ris>
   #|       moonris split <input.ris> <new-directory>
 
 ///|
@@ -11,7 +11,18 @@ async fn run(args : ArrayView[String]) -> Int32 {
       println(USAGE)
       0
     }
-    ["inspect" | "check" as command, input] => {
+    ["check", "--strict", input] =>
+      match @batch.check_strict(input) {
+        Ok(summary) => {
+          println(summary)
+          0
+        }
+        Err(reason) => {
+          println(reason)
+          1
+        }
+      }
+    ["inspect" | "check" as command, input] if input != "--strict" => {
       let batch = @batch.read(input)
       if command == "inspect" {
         println(batch.inspect_json().stringify(indent=2))

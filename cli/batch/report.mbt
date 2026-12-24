@@ -64,6 +64,16 @@ pub fn Batch::inspect_json(self : Batch) -> Json {
 }
 
 ///|
+fn problem(d : @moonris.Diagnostic) -> String {
+  let reason = if d.code is MissingER {
+    "缺少 ER 结束标记"
+  } else {
+    d.message()
+  }
+  "异常 #\{d.record}，第 \{d.line} 行发现 [\{@debug.to_string(d.code)}] \{reason}"
+}
+
+///|
 /// Text for humans. A detection line can fall just after the damaged span.
 pub fn Batch::summary(self : Batch) -> String {
   let valid = self.doc.records.length()
@@ -80,15 +90,9 @@ pub fn Batch::summary(self : Batch) -> String {
     }
   }
   for bad in self.doc.rejected {
-    let d = bad.error
     let s = bad.source
-    let reason = if d.code is MissingER {
-      "缺少 ER 结束标记"
-    } else {
-      d.message()
-    }
     out.write_string(
-      "\n异常 #\{d.record}，第 \{d.line} 行发现 [\{@debug.to_string(d.code)}] \{reason}（原文第 \{s.start_line}–\{s.end_line} 行）",
+      "\n\{problem(bad.error)}（原文第 \{s.start_line}–\{s.end_line} 行）",
     )
   }
   out.to_string()
