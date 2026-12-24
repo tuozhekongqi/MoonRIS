@@ -1,6 +1,6 @@
 # MoonRIS
 
-[English](README.md) · [公开接口](lib/pkg.generated.mbti) · [文件命令](cli/README.md) · [MoonCite](examples/mooncite/README.md) · [测试报告](tools/README.md)
+[English](README.md) · [公开接口](lib/pkg.generated.mbti) · [文件命令](cli/README.md) · [MoonCite](examples/mooncite/README.md) · [测试报告](tools/README.md) · [来源与许可](THIRD_PARTY.md)
 
 MoonRIS 是纯 MoonBit 实现的 RIS 文献读写库。批量文件中某条记录缺少 `ER` 时，库会保留这段原文，从下一个 `TY` 继续读取。多作者、多关键词、未知标签和重复字段按原顺序保存。
 

@@ -1,6 +1,6 @@
 # MoonRIS
 
-[简体中文](README.zh-CN.md) · [API](lib/README.md) · [CLI](cli/README.md) · [MoonCite](examples/mooncite/README.md) · [Tests](tools/README.md)
+[简体中文](README.zh-CN.md) · [API](lib/README.md) · [CLI](cli/README.md) · [MoonCite](examples/mooncite/README.md) · [Tests](tools/README.md) · [Sources and licenses](THIRD_PARTY.md)
 
 MoonRIS reads and writes RIS bibliography data in pure MoonBit. When a missing `ER` exposes two adjacent records, it keeps the damaged text separate and resumes at the next `TY`. Repeated authors, keywords, unknown tags and their order survive a structured round trip.
 
