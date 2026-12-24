@@ -46,7 +46,13 @@ test "a damaged entry and a book do not renumber the next article" {
   assert_true(
     result.report()
     is {
-      "counts": { "converted": 1, "skipped": 1, "warnings": 3, .. },
+      "counts": { "converted": 1, "skipped": 1, "warnings": 0, "info": 3, .. },
+      "by_code": {
+        "PartialDate": 1,
+        "UnmappedField": 2,
+        "UnsupportedType": 1,
+        ..
+      },
       "notices": [
         {
           "severity": "skipped",
@@ -90,7 +96,7 @@ test "scalar priority, blank values, duplicates and invalid primary date" {
   assert_false(result.items[0] is { "issued": _, .. })
   assert_false(result.items[0] is { "page": _, .. })
   assert_true(
-    result.notices
+    @json.to_json(result.notices)
     is [
       { "line": 2, "code": "ConflictingField", .. },
       { "line": 3, "code": "EmptyField", .. },
@@ -113,7 +119,7 @@ test "missing title skips, missing journal and date only warn, existing range wi
   assert_eq(result.skipped, 1)
   assert_true(result.items is [{ "id": "ris-2", "page": "10–20", .. }])
   assert_true(
-    result.notices
+    @json.to_json(result.notices)
     is [
       { "severity": "skipped", "code": "MissingTitle", "line": 1, .. },
       { "code": "MissingJournal", "line": 4, .. },

@@ -6,9 +6,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(module):
+def build(module, *, frozen=True):
+    command = ["moon", "run", ".", "--target", "wasm", "--build-only", "--deny-warn"]
+    if frozen:
+        command.append("--frozen")
     result = subprocess.run(
-        ["moon", "run", ".", "--target", "wasm", "--build-only", "--deny-warn", "--frozen"],
+        command,
         cwd=ROOT / module, stdout=subprocess.PIPE, check=True,
     )
     artifact, = json.loads(result.stdout)["artifacts_path"]

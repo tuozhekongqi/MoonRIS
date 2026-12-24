@@ -1,19 +1,39 @@
 ///|
+#derive(ToJson)
+priv struct Notice {
+  record : Int32
+  line : Int32
+  tag : String
+  severity : String
+  code : String
+  message : String
+}
+
+///|
 priv struct Conversion {
   items : Array[Json]
-  notices : Array[Json]
+  notices : Array[Notice]
   skipped : Int32
+  warnings : Int32
 }
 
 ///|
 fn Conversion::report(self : Conversion) -> Json {
+  let by_code : Map[String, Int32] = Map([])
+  for n in self.notices {
+    by_code[n.code] = by_code.get(n.code).unwrap_or(0) + 1
+  }
   {
     "counts": {
       "converted": @json.to_json(self.items.length()),
       "skipped": @json.to_json(self.skipped),
-      "warnings": @json.to_json(self.notices.length() - self.skipped),
+      "warnings": @json.to_json(self.warnings),
+      "info": @json.to_json(
+        self.notices.length() - self.skipped - self.warnings,
+      ),
     },
-    "notices": Json::array(self.notices),
+    "by_code": @json.to_json(by_code),
+    "notices": @json.to_json(self.notices),
   }
 }
 
@@ -56,33 +76,24 @@ fn selections(record : @moonris.Record) -> Map[String, @moonris.Field] {
 }
 
 ///|
-fn journal(record : @moonris.Record, notices : Array[Json]) -> Json? {
+fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
   let source = record.source.unwrap()
-  fn add(
-    line : Int32,
-    tag : String,
-    code : String,
-    message : String,
-    skip : Bool,
-  ) -> Unit {
-    notices.push({
-      "record": @json.to_json(source.record),
-      "line": @json.to_json(line),
-      "tag": Json::string(tag),
-      "severity": if skip {
-        "skipped"
-      } else {
-        "warning"
-      },
-      "code": Json::string(code),
-      "message": Json::string(message),
-    })
-  }
   fn note(line : Int32, tag : String, code : String, message : String) -> Unit {
-    add(line, tag, code, message, false)
+    let severity = match code {
+      "UnmappedField" | "PartialDate" | "DuplicateField" => "info"
+      _ => "warning"
+    }
+    notices.push({ record: source.record, line, tag, severity, code, message, })
   }
   fn skip(code : String, message : String) -> Json? {
-    add(source.start_line, "TY", code, message, true)
+    notices.push({
+      record: source.record,
+      line: source.start_line,
+      tag: "TY",
+      severity: "skipped",
+      code,
+      message,
+    })
     None
   }
   guard record.kind == "JOUR" else {
@@ -202,5 +213,11 @@ fn convert(doc : @moonris.Document) -> Conversion {
       items.push(item)
     }
   }
-  { items, notices, skipped: doc.records.length() - items.length(), }
+  let mut warnings = 0
+  for n in notices {
+    if n.severity == "warning" {
+      warnings += 1
+    }
+  }
+  { items, notices, skipped: doc.records.length() - items.length(), warnings, }
 }

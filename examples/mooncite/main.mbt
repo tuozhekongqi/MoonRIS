@@ -74,9 +74,9 @@ async fn run(args : ArrayView[String]) -> Int32 {
     "conversion.json": result.report().stringify(indent=2) + "\n",
   })
   println(batch.summary())
-  let warnings = result.notices.length() - result.skipped
+  let info = result.notices.length() - result.skipped - result.warnings
   println(
-    "MoonCite 排版 \{result.items.length()} 条，跳过 \{result.skipped} 条，转换警告 \{warnings} 项",
+    "MoonCite 排版 \{result.items.length()} 条，跳过 \{result.skipped} 条，警告 \{result.warnings} 项，提示 \{info} 项",
   )
   println("结果已写入 \{output}，逐项说明见 conversion.json")
   if result.skipped > 0 {
