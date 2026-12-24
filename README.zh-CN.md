@@ -4,6 +4,17 @@
 
 MoonRIS 是纯 MoonBit 实现的 RIS 文献读写库。批量文件中某条记录缺少 `ER` 时，库会保留这段原文，从下一个 `TY` 继续读取。多作者、多关键词、未知标签和重复字段按原顺序保存。
 
+## 从 Mooncakes 安装
+
+在本仓库以外的 MoonBit 应用目录中安装 [MoonRIS 0.1.0](https://mooncakes.io/docs/tuozhekongqi/moonris@0.1.0)。发布包只包含独立核心库，CLI 和 MoonCite 联动示例随本仓库提供。
+
+```sh
+moon update
+moon add tuozhekongqi/moonris@0.1.0
+```
+
+在 [`moon.pkg`](examples/recovery/moon.pkg) 中导入 `"tuozhekongqi/moonris"`。可直接使用[包内完整示例](lib/README.md#install-and-run)，也可把[多作者示例](#读取多位作者)保存为 `main.mbt`，执行 `moon run .`。
+
 ## 一次运行三个场景
 
 安装 Git、[MoonBit](https://www.moonbitlang.com/download/) 和 Python 3.10 以上版本。首次使用可执行以下命令，Windows 也可把 `python` 换成 `py -3`。
@@ -86,11 +97,7 @@ moon run examples/recovery
 第 13 行，记录 2，缺少 ER 结束标记
 ```
 
-## 本地接入
-
-在干净的 Git 工作副本中执行 `python -X utf8 tools/verify_package.py`，可打包并在独立空项目中试装。脚本在 `127.0.0.1` 启动临时测试源，调用真实的 `moon add`，随后停掉服务，核对依赖来源和安装文件，测试公开 API 并运行[包内示例](lib/README.md#install-and-run)。[预检说明](tools/README.md#package-preflight)另列正式发布后的官方源验证命令。
-
-当前本地版本为 `0.1.0`，尚未发布。要在独立项目试用，准备包含 `app/` 应用模块的新目录，在该目录执行 `moon work init /path/to/MoonRIS/lib app`，把路径替换为实际目录。在应用的 [moon.mod](examples/recovery/moon.mod) 声明 `"tuozhekongqi/moonris@0.1.0"`，在 [moon.pkg](examples/recovery/moon.pkg) 导入 `"tuozhekongqi/moonris"`。
+## 读取多位作者
 
 ```moonbit
 fn main {
@@ -124,6 +131,10 @@ fn main {
 - 规范输出统一为 LF、无 BOM、每条一个 `ER`，保留字段顺序、重复值和续行缩进。只读原文快照与结构化写入相互独立。详见[接口与写入错误说明](lib/README.md)。
 
 ## 测试与来源
+
+要核对已发布的版本，可在干净的 Git 工作副本中执行 `python -X utf8 tools/verify_package.py --published`。脚本在独立空项目中从 Mooncakes 安装指定版本，逐文件比对内容，运行 [API 测试](tools/consumer_wbtest.mbt)和[包内示例](lib/README.md#install-and-run)。省略 `--published` 时使用[本地测试源](tools/README.md#package-preflight)验证本机打包结果。
+
+如需联调本地源码，在包含应用模块 `app/` 的目录中执行 `moon work init /path/to/MoonRIS/lib app`，将路径替换为实际库目录。[工作区](moon.work)中的应用沿用相同的[模块导入](examples/recovery/moon.mod)。
 
 运行 `moon fmt --check` 检查格式，`moon info` 更新接口文件。下面的检查使用 [uv](https://docs.astral.sh/uv/) 管理测试依赖，后两项通过 curl 下载固定版本的公开样本。
 
