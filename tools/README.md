@@ -23,7 +23,8 @@ On 2026-12-24 the Windows wasm run produced the following results.
 
 - [`_baseline.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/tests/demo_data/_baseline.ris) contained 100 JOUR records. Types, titles, 648 authors, 390 keywords, years, DOIs and journal names matched rispy 0.10.0 in order. All tag/value pairs survived normalized export. All 98 abstracts matched the source lines. For records 11, 18, 59, 64, 81, 91, 95 and 96, rispy folded continuation whitespace. MoonRIS kept the line breaks and indentation.
 - All 100 CSL items passed the schema check. Each rendered line included the corresponding authors, title, journal, year and DOI. The conversion report logged 100 year-precision dates and 1,803 fields outside this example's mapping. No record was skipped.
-- [`ris_many_authors.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/tests/data/ris_many_authors.ris) preserved the complete 7,456-value AU sequence.
+- [`ris_many_authors.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/tests/data/ris_many_authors.ris) preserved the complete 7,456-value AU sequence through CLI inspection, CSL-JSON validation and rendering.
+- The separate offline CLI test wrote and read back a UTF-8 title larger than 1 MiB and an abstract with 4,096 continuations.
 
 ## Full corpus
 

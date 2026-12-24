@@ -53,6 +53,18 @@ class FileTests(unittest.TestCase):
         self.assertEqual(info["counts"]["total"], 0)
         self.assertEqual(info["records"], [])
 
+    def test_large_multibyte_field_and_continuations_cross_the_file_boundary(self):
+        title = "🚲" + "大" * 349526  # just over 1 MiB of UTF-8
+        abstract = "line" + "\n  new" * 4096
+        canonical = f"TY  - JOUR\nTI  - {title}\nAB  - {abstract}\nER  -\n"
+        self.source.write_bytes(("\ufeff" + canonical.replace("\n", "\r\n")).encode())
+        target = self.root / "long"
+        invoke(self.cli, "split", self.source, target)
+        self.assertEqual((target / "valid.ris").read_bytes(), canonical.encode())
+        result = invoke(self.cli, "inspect", target / "valid.ris")
+        record, = json.loads(result.stdout)["records"]
+        self.assertEqual([f["value"] for f in record["fields"]], [title, abstract])
+
     def test_strict_stops_at_first_error_and_accepts_warnings(self):
         self.source.write_bytes(b"TY  - JOUR\nTI  -X\nER  -\n")
         info = invoke(self.cli, "check", "--strict", self.source)

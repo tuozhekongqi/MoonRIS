@@ -84,12 +84,19 @@ def baseline(cli, cite, path, out):
     print("Abstract whitespace differs from rispy in records", differences)
 
 
-def many(cli, path):
+def many(cli, cite, path, out):
     ref, = reference(path)
     record, = inspect(cli, path)["records"]
     authors = [name for tag, name in fields(record) if tag == "AU"]
     require(len(authors) == 7456 and authors == ref["authors"], "long author list changed")
-    print("ASReview: 7456 ordered AU values match rispy.")
+    invoke(cite, path, out)
+    items = read(out / "items.json")
+    verify_schema(items)
+    item, = items
+    require([n["literal"] for n in item["author"]] == authors, "CSL author list changed")
+    text = (out / "bibliography.txt").read_bytes().decode()
+    require(text.startswith("; ".join(a.strip() for a in authors) + ". "), "rendered list shortened")
+    print("ASReview: 7456 ordered AU values match rispy, CSL-JSON and the rendered list.")
 
 
 def main():
@@ -100,7 +107,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="moonris-public-") as folder:
         root = Path(folder)
         baseline(cli, cite, sample(BASE, root, args.cache), root / "rendered")
-        many(cli, sample(MANY, root, args.cache))
+        many(cli, cite, sample(MANY, root, args.cache), root / "long-list")
 
 
 if __name__ == "__main__":
