@@ -1,14 +1,25 @@
 ///|
+/// Origin in a single document. Record and inclusive line numbers start at 1.
+/// The view retains the input and includes the final line ending, if present.
+pub struct Source {
+  record : Int32
+  start_line : Int32
+  end_line : Int32
+  raw : StringView
+}
+
+///|
 /// A single tag occurrence. Logical lines in the value are separated by LF.
 pub struct Field {
   tag : String
   value : String
+  source : Source?
 }
 
 ///|
 /// Create a field without source metadata. Encoding validates the tag and value.
 pub fn Field::Field(tag : String, value : String) -> Field {
-  { tag, value, }
+  { tag, value, source: None, }
 }
 
 ///|
@@ -16,12 +27,13 @@ pub fn Field::Field(tag : String, value : String) -> Field {
 pub struct Record {
   kind : String
   fields : ReadOnlyArray[Field]
+  source : Source?
 }
 
 ///|
 /// Create a record from a snapshot of the supplied fields.
 pub fn Record::Record(kind : String, fields : ArrayView[Field]) -> Record {
-  { kind, fields: ReadOnlyArray::from_array(fields), }
+  { kind, fields: ReadOnlyArray::from_array(fields), source: None, }
 }
 
 ///|

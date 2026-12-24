@@ -1,23 +1,63 @@
 // Generated file, DON'T EDIT IT
 package "tuozhekongqi/moonris"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
+pub fn parse(String) -> Result[Document, Diagnostic]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Code {
+  MissingTY
+  MissingER
+  EmptyType
+  UnexpectedER
+  InvalidEnd
+  MalformedField
+  MissingSpace
+  EmptyRecord
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Diagnostic {
+  code : Code
+  record : Int32
+  line : Int32
+}
+pub fn Diagnostic::is_error(Self) -> Bool
+pub fn Diagnostic::message(Self) -> String
+
+pub struct Document {
+  records : ReadOnlyArray[Record]
+  diagnostics : ReadOnlyArray[Diagnostic]
+}
+
 pub struct Field {
   tag : String
   value : String
+  source : Source?
 }
 pub fn Field::Field(String, String) -> Self
 
 pub struct Record {
   kind : String
   fields : ReadOnlyArray[Field]
+  source : Source?
 }
 pub fn Record::Record(String, ArrayView[Field]) -> Self
 pub fn Record::values(Self, String) -> Array[String]
+
+pub struct Source {
+  record : Int32
+  start_line : Int32
+  end_line : Int32
+  raw : StringView
+}
 
 // Type aliases
 

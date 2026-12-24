@@ -1,1 +1,3 @@
-// The library only uses the MoonBit standard library.
+import {
+  "moonbitlang/core/debug",
+}
