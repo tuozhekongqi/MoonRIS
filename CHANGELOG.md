@@ -1,5 +1,19 @@
 # Changelog
 
+## [Tools 0.2.0](https://github.com/tuozhekongqi/MoonRIS/releases/tag/tools-v0.2.0) — 2026-12-27
+
+The published `tuozhekongqi/moonris@0.1.0` source, API and parser rules in `lib/` are unchanged.
+
+- Added [ASReview preflight and opt-in RIS/CSV copies](examples/review/README.md) with a source map, column selection checks, year decisions and label warnings. Added SQLite round trips through ASReview LAB 3.3.
+- Flagged ambiguous record boundaries, promoted fields and conflicting identities without modifying original values. Tightened demo repair eligibility. Added background processing for large browser inputs and batched CLI output.
+- Encoded DOI paths, reconciled page notices with actual output, preserved compatible date precision and added optional batch prefixes for citation keys. Checked the result with gb7714-mbt 0.5.0.
+
+- Fixed extra sentence punctuation, duplicate DOI prefixes and embedded line breaks in [journal references](examples/mooncite/README.md). The rendering copy keeps literal author data separate from punctuation. Unicode-only blanks now fall back or skip consistently. Invalid date reports identify the omitted output.
+- Separated accepted references from quarantined source spans in text summaries. JSON counts, original IDs, line ranges and CLI exit codes are unchanged.
+- Added a [read-only review demo](examples/review/README.md) with a verified, reversible one-line repair on selected examples and a self-contained browser build. Local files support previewing the original, checking and exporting accepted and quarantined data separately.
+- Added [screening and cross-reader examples](fixtures/README.md), a full-field round trip for 51 pinned inputs, exact reference-line comparisons, two downstream readers and JS/wasm byte checks.
+- Added release-mode tests, review checks and manual Windows, macOS and browser jobs to [CI](.github/workflows/core.yml).
+
 ## [0.1.0](https://mooncakes.io/docs/tuozhekongqi/moonris@0.1.0) — 2026-12-25
 
 The [source at publication](https://github.com/tuozhekongqi/MoonRIS/tree/72ecae1efa5e3630dc51c9b4dfab6bcc546a4644) includes the CLI and examples. The Mooncakes archive contains only the library in `lib/`.

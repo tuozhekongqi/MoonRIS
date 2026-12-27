@@ -13,7 +13,9 @@ moon run . --target wasm -- check --strict ../fixtures/missing-er.ris
 moon run . --target wasm -- split ../fixtures/missing-er.ris recovered
 ```
 
-Use an existing parent and a **new** output directory for each run. Quote paths that contain spaces. Relative arguments are resolved from this directory, including when started via `moon -C cli` from the repository root. The last three examples intentionally return 1.
+Use an existing parent and a **new** output directory for each run. Quote paths that contain spaces. Relative arguments are resolved from this directory, including when started via `moon -C cli` from the repository root. The last three examples intentionally return 1. For the mixed file, the first summary line is `有效文献 2 条，隔离 1 段`. A strict check stops at the first structural error and allows warnings.
+
+For a large batch, use `moon run . --target wasm --release -- split input.ris output`. The parser retains the source and document in memory. Normalized output is written in groups of complete records and rejected bytes are buffered directly into the staging file. A single oversized record stays intact. For downstream column checks, use the separate [ASReview preflight](../examples/review/README.md).
 
 | Command | Standard output | Effect |
 |---|---|---|
@@ -23,6 +25,8 @@ Use an existing parent and a **new** output directory for each run. Quote paths 
 | `split FILE DIR` | Recovery summary and destination | Saves the files below together |
 
 Exit 0 means no span was quarantined. Warnings can still be present. Exit 1 indicates a structural error. For `split` the requested output has been written. Exit 2 reports usage, invalid UTF-8, normalization or I/O errors on stderr. Invalid bytes are never replaced with U+FFFD. The input is never rewritten. Use `--help` to display the command syntax.
+
+For an optional export compatibility check, use the [review example](../examples/review/README.md). It flags an unindented `ER - prose` continuation with its original record number, field and line. This advisory lives in the example, so `check`, `inspect` and `split` retain the parser's own diagnostics.
 
 ## Inspect a split
 

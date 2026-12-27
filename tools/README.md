@@ -31,26 +31,87 @@ uv run --no-project --with rispy==0.10.0 --with jsonschema==4.25.1 python -X utf
 
 The [pinned schema](schema/README.md) and [jsonschema 4.25.1](https://pypi.org/project/jsonschema/4.25.1/) are MIT-licensed test assets and tooling. The second command fetches two [ASReview](https://github.com/asreview/asreview/tree/18ccb07f8e4e437345d5837eba80cefe21d7fed0) exports into a temporary directory and verifies their SHA-256 values. To rerun with local copies, append `--cache <directory>` with both original filenames. No abstracts are committed.
 
-On 2026-12-24 the Windows wasm run produced the following results.
+On 2026-12-27 the Windows wasm run produced the following results.
 
 - [`_baseline.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/tests/demo_data/_baseline.ris) contained 100 JOUR records. Types, titles, 648 authors, 390 keywords, years, DOIs and journal names matched rispy 0.10.0 in order. All tag/value pairs survived normalized export. All 98 abstracts matched the source lines. For records 11, 18, 59, 64, 81, 91, 95 and 96, rispy folded continuation whitespace. MoonRIS kept the line breaks and indentation.
-- All 100 CSL items passed the schema check. Each rendered line included the corresponding authors, title, journal, year and DOI. The conversion report logged 100 year-precision dates and 1,803 fields outside this example's mapping. No record was skipped.
+- All 100 CSL items passed the schema check. Each entire line matched the text reconstructed independently from rispy, including literal author punctuation, title, journal, year, available volume, issue, pages and the DOI link. The report lists 93 compatible date refinements, seven year-only dates, 12 identical first and last pages and 1,710 fields outside this example's mapping. No record was skipped.
 - [`ris_many_authors.ris`](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/tests/data/ris_many_authors.ris) preserved the complete 7,456-value AU sequence through CLI inspection, CSL-JSON validation and rendering.
 - The separate offline CLI test wrote and read back a UTF-8 title larger than 1 MiB and an abstract with 4,096 continuations.
 
-## Full corpus
+## Review demo and browser checks
 
-Run from the repository root with MoonBit, curl (7.71+), Python and uv available.
+Run these commands from the repository root with Node 22+ and Python 3.10+. The browser build itself needs only Python and the MoonBit toolchain. See [the review guide](../examples/review/README.md) for the actual UI and repair limits.
 
 ```sh
-uv run --no-project --with rispy==0.10.0 python -X utf8 tools/corpus.py --cli
+moon -C examples/review fmt --check
+moon -C examples/review test --target wasm --release --deny-warn --frozen
+moon -C examples/review test --target js --release --deny-warn --frozen
+python -X utf8 tools/test_review.py
+python -X utf8 tools/build_review.py
+python -X utf8 tools/test_review_web.py
 ```
 
-The optional test needs network access. It checks each file against its pinned Git blob, decodes UTF-8 without dropping the initial BOM and runs a separate MoonBit consumer using `moon work`. The runner creates the input module with `moon tool embed` in a temporary directory. Only comparison results are printed. No upstream records or abstracts are distributed with MoonRIS.
+The [MoonBit tests](../examples/review/repair_test.mbt) cover confirmation and undo with and without a BOM, LF/CRLF/CR, and a present or absent final terminator. They also exercise duplicate titles, uncertain boundaries, unrelated warnings, stale input and repeated confirmation. [File tests](test_review.py) restrict confirmation to the built-in demonstration. [Node](check_review.mjs) compares spans, diagnostics, advisories, the target report and the actual RIS/CSV bytes against the wasm CLI. The 31 default inputs include four renamed controls and a title over 1 MiB.
 
-With `--cli`, the runner also checks the built CLI against that consumer. It compares exit codes, record counts, diagnostics and saved titles and authors, verifies every input and rejection byte range, strictly checks the exported RIS and splits it again to test idempotence. The 51-file run covered 1,106,678 input bytes and 23,849 quarantined bytes across 12 files. Omit the flag to run the library comparison alone. The manual GitHub Actions workflow runs the public checks separately from ordinary pull request tests.
+Add a directory with `--extra DIR`. Names of external files never designate a built-in demo. Optional `--expect FILE` accepts a JSON object such as `{"copy.ris":{"codes":["EarlyEnd"]}}` to check specific advisories in addition to the universal comparisons.
 
-### 2026-12-24 snapshot
+For an optional UI test, install the [Playwright Core](https://www.npmjs.com/package/playwright-core/v/1.62.1) test driver outside this checkout. The following Bash commands use an installed Chrome. Set `BROWSER_CHANNEL=msedge` for Edge. On Windows, set `NODE_PATH` to the temporary installation's `node_modules` directory in PowerShell.
+
+```sh
+DEPS=$(mktemp -d)
+npm install --prefix "$DEPS" --no-save --ignore-scripts playwright-core@1.62.1
+NODE_PATH="$DEPS/node_modules" node tools/test_review_browser.cjs
+```
+
+The [browser test](test_review_browser.cjs) opens the local HTML over `file:`, inspects the license panel, changes samples, confirms and undoes a repair, and verifies actual downloads. It checks ASReview preflight, jumps to source, cancellation, markup as text, encoding and size limits, large fields, five-digit record numbers, pagination, storage and external HTTP requests at 1440, 861, 390 and 320 CSS pixels. Chrome and Edge ran these checks on Windows. Set `REVIEW_HTML` to test a downloaded release instead.
+
+## Full corpus
+
+For the complete checks use MoonBit, Node 22+, curl (7.71+), Python and uv. The first command builds a temporary consumer, exercises the file CLI, compares two readers and checks each citation line. The second adds the pinned files to the adapter tests.
+
+```sh
+uv run --no-project --with rispy==0.10.0 --with jsonschema==4.25.1 python -X utf8 tools/corpus.py --cli --peer --cite --gb --save-cache ../moonris-fixtures
+uv run --no-project --with rispy==0.10.0 python -X utf8 tools/test_review_web.py --corpus --cache ../moonris-fixtures
+```
+
+The [manifest](corpus.sha256) pins the 51 files from the repository revisions below. Each input must match its SHA-256 digest before decoding. The test preserves the initial BOM and embeds the source strings with `moon tool embed` in a temporary workspace. For cached runs, use `--cache DIR` with the 51 original basenames, plus `--peer-archive FILE` with `--peer` for a local copy of the matching Mooncakes ZIP. MoonCite must also be available to run `--cite`. No upstream abstracts or comparison library source are committed.
+
+| Check | Reproduced on 2026-12-27 |
+|---|---|
+| Library only, no flags | 51 sources, 390 accepted records, 33 quarantined spans, 8 known differences from rispy. |
+| `--cli` | 1,106,678 input bytes, 23,849 quarantined bytes. Match original record numbers to the accepted order after export. Verify type and 15,404 ordered tag/value pairs, strict reimport, rispy counts, exact rejection ranges and idempotence. |
+| `--peer` (includes `--cli`) | rispy 0.10.0 read 394 records from raw data. layooo-lyers/ris 0.2.0 read 412. Both matched every accepted file count after splitting, a total of 390. |
+| `--cite` | 273 JOUR records, 6 missing titles, 267 complete references. The 117 other valid publications were skipped. All 267 items passed the CSL schema. Every line matched the separate Python reconstruction, including sentence boundaries and DOI prefixes. |
+| `--gb` | Pass the 32 nonempty CSL batches to [gb7714-mbt 0.5.0](gb7714.py) in its 2015 and 2025 modes. Each mode prints 267 references. In the 2015 merged control, `--id-prefix` reduces duplicate-key diagnostics from 167 to 0, retaining 108 duplicate-DOI diagnostics. |
+| `test_review_web.py --corpus` | 82 cases including the 51 files. Each of 10 real JabRef fragments lacking ER was isolated and followed by a fresh standard record. All 10 were withheld from recommendation. |
+
+Use a new directory for `--save-cache`. Later runs can replace that option with `--cache` and supply `--gb-archive FILE` for a local copy of the pinned source ZIP. Of 267 journal items, 193 now retain a full calendar date. The separate [100-record check](public_demo.py) compares 93 of these dates with rispy.
+
+[Boundary tests](check_boundaries.mjs) inject four independent faults into each of 390 records, covering 1,560 cases. All preserve the two neighbors and isolate exactly the damaged bytes. Of 390 missing ends the demo offered 265 repairs, each identical to the known input after repair. With a second damaged boundary (`TY -JOUR`), all 389 merged records receive a warning. Another 10,000 inputs with seed 20261227 check byte partitions, diagnostic counts and normalization stability.
+
+The [screening fixture](../fixtures/screening.ris) is checked with the [rispy call used by ASReview](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/data/ris.py#L109-L122) and a [second MoonBit consumer](peer/main.mbt). Both readers associate A and C with their own IDs and ordered notes. The incomplete B and its unread label go only to quarantine. On [ambiguous.ris](../fixtures/ambiguous.ris), rispy and MoonRIS read one record. The second reader interprets the single-space `ER - prose` continuation as an end marker and splits off the author. The review example flags the source line without changing it.
+
+The [workflow](../.github/workflows/core.yml) runs the offline CLI, review tests, and release-mode core tests for wasm-gc and JS on ordinary pushes. The network corpus, browser and Windows/macOS file jobs use manual dispatch.
+
+## ASReview LAB
+
+Use the cache from the full corpus run. [The integration test](test_asreview.py) uses the in-process LAB project creation route in a disposable directory and reads back the actual SQLite records in dataset order. LAB needs rispy 0.9.0, separate from the comparison environment.
+
+```sh
+uv run --no-project --python 3.12 --with asreview==3.3 --with rispy==0.9.0 --with pandas==2.3.3 --with numpy==2.5.5 --with SQLAlchemy==2.1.10 python -X utf8 tools/test_asreview.py --cache ../moonris-fixtures
+```
+
+Repeat with `pandas==3.1.2` for the second supported test environment. Omit `--cache` to fetch the verified files. No LAB service or credentials are needed.
+
+| Input | Database check |
+|---|---|
+| 46 nonempty original splits | 36 projects created, 10 year-related failures. Five additional inputs had no accepted records. |
+| Merge of the 36 successes | Of 377 records, 34 lose titles and 26 lose abstracts due to [file-wide column selection](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/data/base.py#L184-L196). The same 39 affected records are flagged in `column_risks`. The targeted RIS restores all 297 supplied titles and 249 abstracts. |
+| 46 RIS copies and one combined import | 390 records, 310 titles, 253 abstracts, 249 DOI values, 270 years, 9,034 ordered authors and 1,369 keywords. One undecidable `10 15` year stays blank. Text comparisons fold whitespace. |
+| 45 CSV copies and one combined import | 389 records and 239 first URLs. The 7,456-author record exceeds the default CSV field limit and remains available in RIS. |
+| Screened A/C and repaired A/B/C | A=1, B=unread, C=0. With pandas 3.1.2 the all-labelled A/C RIS control triggers an upstream `included` error. Its CSV and both A/B/C files import correctly. |
+
+## Pinned sources and known differences
 
 Windows x64, MoonBit compiler `v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, wasm-gc, Python 3.14, [rispy 0.10.0](https://pypi.org/project/rispy/0.10.0/). The first column links to the exact source revisions. License links describe repository code. Third-party abstracts and records may carry separate rights.
 
