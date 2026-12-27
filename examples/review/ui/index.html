@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; worker-src blob:; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light">
+  <title>MoonRIS · 文献复核</title>
+  <link rel="icon" href="data:,">
+  <style>{{STYLE}}</style>
+</head>
+<body>
+  {{ICONS}}
+  <header class="shell nav">
+    <button class="brand" id="about" title="开源许可" aria-label="MoonRIS 开源许可">
+      <span class="brand-mark">{{Moon}}</span>MoonRIS
+    </button>
+    <div class="toolbar">
+      <label class="samples">
+        <select id="examples" aria-label="切换示例">
+          <option value="" disabled selected>切换示例</option>
+          <option value="missing-er.ris">缺少结束标记</option>
+          <option value="screening.ris">筛选标签</option>
+          <option value="asreview.ris">ASReview 预检</option>
+          <option value="ambiguous.ris">跨工具歧义</option>
+          <option value="import.ris">完整文献</option>
+          <option value="journal.ris">期刊与图书</option>
+        </select>
+        {{ChevronDown}}
+      </label>
+      <button id="open" class="button dark" title="只读打开 UTF-8 文件，最多 2 MiB、50,000 行">
+        {{FolderOpen}}打开文件
+      </button>
+      <input type="file" accept=".ris,.txt" id="file" hidden>
+    </div>
+  </header>
+  <main class="shell">
+    <div id="error" role="alert" hidden></div>
+    <div id="loading" class="section-head" hidden>
+      <span role="status">正在本地解析…</span>
+      <button class="text-button" id="cancelRead">取消</button>
+    </div>
+    <div class="workspace" id="workspace" hidden>
+      <section class="document" aria-labelledby="fileName">
+        <div class="section-head">
+          <h1>{{DocumentText}}<span id="fileName"></span></h1>
+          <div class="pager" id="linesPager"></div>
+        </div>
+        <div id="source" tabindex="0" aria-label="带行号的只读文献内容"></div>
+      </section>
+      <section class="review" aria-labelledby="counts">
+        <div class="section-head">
+          <h2 id="counts"></h2>
+          <button type="button" id="nextIssue" class="text-button" hidden>下一处{{ChevronRight}}</button>
+        </div>
+        <ol id="records" aria-label="定位到原文"></ol>
+        <div id="rowsPager" class="pager"></div>
+        <section id="detail" aria-label="复核操作"></section>
+        <div id="exports" aria-label="导出与预检">
+          <button class="download" id="valid" aria-label="下载首次分流的有效记录">{{Download}}<span>有效记录</span></button>
+          <button class="download" id="rejected" aria-label="下载隔离原文">{{Download}}<span>隔离原文</span></button>
+          <button class="download" id="asreview" aria-haspopup="dialog" aria-label="ASReview 预检"><span>ASReview</span>{{ArrowRight}}</button>
+        </div>
+      </section>
+    </div>
+    <p id="status" role="status" class="sr-only"></p>
+    <noscript>使用离线复核工具需要启用 JavaScript。</noscript>
+  </main>
+  <script type="module">
+    import * as engine from "data:text/javascript;base64,{{ENGINE}}";
+    const samples = {{SAMPLES}};
+    {{READER}}
+    {{APP}}
+  </script>
+  <dialog id="target" aria-labelledby="targetHeading">
+    <div class="section-head">
+      <h2 id="targetHeading">ASReview LAB 3.3</h2>
+      <button id="targetClose" class="text-button">关闭</button>
+    </div>
+    <p id="targetCounts" role="status"></p>
+    <div id="targetBody" hidden>
+      <div class="filters">
+        <label class="samples">
+          <select id="issueGroup" aria-label="按类型筛选提示"></select>
+          {{ChevronDown}}
+        </label>
+        <div id="targetPager" class="pager"></div>
+      </div>
+      <div id="targetIssues"></div>
+      <div class="actions">
+        <button id="targetRIS" class="button primary">{{Download}}RIS</button>
+        <button id="targetCSV" class="button secondary">{{Download}}CSV</button>
+        <button id="targetReport" class="download">{{Download}}变更清单</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="licenses" aria-labelledby="licenseHeading">
+    <div class="section-head">
+      <h2 id="licenseHeading">开源许可</h2>
+      <button id="close" class="text-button">关闭</button>
+    </div>
+    <pre>{{LICENSES}}</pre>
+  </dialog>
+</body>
+</html>

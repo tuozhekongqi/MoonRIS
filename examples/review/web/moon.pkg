@@ -1,0 +1,11 @@
+import {
+  "examples/moonris_review" @review,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "tuozhekongqi/moonris",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"
