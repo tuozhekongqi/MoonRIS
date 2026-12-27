@@ -3,13 +3,14 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import rispy
 
@@ -43,33 +44,41 @@ def get(url):
         return output.read_bytes()
 
 
-def fetch():
-    names, samples = [], []
-    for repo, sha in REVISIONS.items():
-        result = json.loads(get(f"https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1"))
-        if result["truncated"]:
-            raise ValueError(f"{repo}: incomplete tree")
-        files = sorted((e["path"], e["sha"]) for e in result["tree"]
-                       if e["type"] == "blob" and e["path"].lower().endswith(".ris"))
-        urls = [f"https://raw.githubusercontent.com/{repo}/{sha}/{quote(p)}" for p, _ in files]
-        with ThreadPoolExecutor(6) as pool:
-            for (name, digest), data in zip(files, pool.map(get, urls)):
-                if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != digest:
-                    raise ValueError(f"{name}: Git blob mismatch")
-                names.append(f"{repo}/{name}")
-                samples.append(data.decode("utf-8"))
-        print(repo, len(files), flush=True)
-    if len(samples) != 51 or len(set(samples)) != 51:
+def fetch(cache=None):
+    """Read the exact same exports online or from a flat, read-only cache."""
+    entries = Path(__file__).with_suffix(".sha256").read_text(encoding="utf-8").splitlines()
+    hashes, names = zip(*(entry.split("  ", 1) for entry in entries), strict=True)
+    if len(set(Path(name).name for name in names)) != 51 or len(names) != 51:
+        raise ValueError("Expected 51 distinct fixture filenames")
+
+    def load(name):
+        owner, project, path = name.split("/", 2)
+        repo = f"{owner}/{project}"
+        if cache is not None:
+            return (cache / Path(path).name).read_bytes()
+        return get(f"https://raw.githubusercontent.com/{repo}/{REVISIONS[repo]}/{quote(path)}")
+
+    samples = []
+    with ThreadPoolExecutor(6) as pool:
+        for name, digest, data in zip(names, hashes, pool.map(load, names), strict=True):
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"{name}: SHA-256 mismatch")
+            samples.append(data.decode("utf-8"))
+    if len(set(samples)) != 51:
         raise ValueError("Expected 51 distinct samples")
     return names, samples
 
 
-def run(samples):
+def run(samples, peer=None):
     # Keep generated inputs and dependency resolution outside the source modules.
-    source = Path(__file__).resolve().parent / "probe"
-    library = source.parents[1] / "lib"
+    source = Path(__file__).resolve().parent / ("probe" if peer is None else "peer")
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
+        if peer is None:
+            library = source.parents[1] / "lib"
+        else:
+            library = root / "peer"
+            unpack_peer(peer, library)
         (root / "probe").mkdir()
         for name in ("main.mbt", "moon.pkg", "moon.mod"):
             shutil.copyfile(source / name, root / "probe" / name)
@@ -82,7 +91,7 @@ def run(samples):
         subprocess.run(["moon", "tool", "embed", "--text", "--name", "corpus",
                         "--input", "chunks", "--output", "probe/input.mbt"], cwd=root, check=True)
         data = subprocess.check_output(["moon", "run", "probe", "--target", "wasm-gc",
-                                        "--deny-warn"], cwd=root)
+                                        "--deny-warn", "--frozen"], cwd=root)
         return json.loads(data)
 
 
@@ -98,7 +107,9 @@ def compare(names, samples, results):
     totals, codes = Counter(), Counter()
     print("file\trispy\tvalid\trejected\tdifferences\tcodes")
     for name, raw, output in zip(names, samples, results):
-        ref, actual = reference(raw), output["records"]
+        ref = reference(raw)
+        actual = [{"kind": r["kind"], "authors": [v for t, v in r["fields"] if t == "AU"],
+                   "titles": [v for t, v in r["fields"] if t == "TI"]} for r in output["records"]]
         diff = []
         if len(ref) != len(actual):
             diff.append("count")
@@ -142,6 +153,7 @@ def compare_files(names, samples, results):
 
     cli = build("cli")
     counts = Counter()
+    exports = []
     with tempfile.TemporaryDirectory(prefix="moonris-split-") as folder:
         source = Path(folder) / "input.ris"
         for index, (name, text, ref) in enumerate(zip(names, samples, results, strict=True)):
@@ -149,7 +161,10 @@ def compare_files(names, samples, results):
             source.write_bytes(data)
             out = Path(folder) / str(index)
             expected = int(ref["rejected"] > 0)
-            invoke(cli, "split", source, out, expected=expected)
+            split = invoke(cli, "split", source, out, expected=expected)
+            if name.endswith("/ovid_psycinfo.ris"):
+                require(split.stdout.decode().splitlines()[0] == "有效文献 6 条，隔离 7 段",
+                        f"{name}: external notes counted as references")
             report = read(out / "report.json")
             require(report["counts"]["valid"] == len(ref["records"]) and
                     report["counts"]["rejected"] == ref["rejected"], f"{name}: counts")
@@ -168,26 +183,180 @@ def compare_files(names, samples, results):
             valid = out / "valid.ris"
             invoke(cli, "check", "--strict", valid)
             saved = inspect(cli, valid)["records"]
-            for row, wanted in zip(saved, ref["records"], strict=True):
-                pairs = fields(row)
-                require(row["kind"] == wanted["kind"] and
-                        [v for t, v in pairs if t == "AU"] == wanted["authors"] and
-                        [v for t, v in pairs if t == "TI"] == wanted["titles"],
-                        f"{name}: saved metadata")
+            original = [s["record"] for s in report["spans"] if s["status"] == "valid"]
+            for number, row, wanted in zip(original, saved, ref["records"], strict=True):
+                require(number == wanted["record"] and row["kind"] == wanted["kind"] and
+                        fields(row) == [tuple(pair) for pair in wanted["fields"]],
+                        f"{name}: changed type, field order or content in source #{number}")
+                counts.update(records=1, fields=len(row["fields"]))
+            exports.append(valid.read_bytes().decode())
+            require(len(reference(exports[-1])) == len(saved),
+                    f"{name}: rispy reimport count")
             invoke(cli, "split", valid, out / "again")
             require(valid.read_bytes() == (out / "again/valid.ris").read_bytes(),
                     f"{name}: normalization changed")
             require(source.read_bytes() == data, f"{name}: input changed")
             counts.update(files=1, bytes=len(data), quarantined_bytes=bad, with_rejections=expected)
+    require(counts["records"] == 390 and counts["fields"] == 15404 and
+            counts["bytes"] == 1106678 and counts["quarantined_bytes"] == 23849,
+            f"File totals changed: {counts}")
     print("CLI", dict(counts))
+    return exports
+
+
+def unpack_peer(data, library):
+    """Build a fixed comparison parser in a temporary workspace, outside the project."""
+    from zipfile import ZipFile
+
+    if hashlib.sha256(data).hexdigest() != "369284ac4ec2b496ac43301e0f4c1961d5037049b66e557af4e9bb21198ed21c":
+        raise ValueError("Unexpected layooo-lyers/ris 0.2.0 archive")
+    library.mkdir()
+    with ZipFile(io.BytesIO(data)) as archive:
+        for name in ("moon.mod", "moon.pkg", "LICENSE", "advanced.mbt", "export.mbt", "parser.mbt",
+                     "ris.mbt", "types.mbt", "validator.mbt"):
+            (library / name).write_bytes(archive.read(name))
+
+
+def compare_readers(names, samples, exports, results, archive):
+    from commands import ROOT, build, invoke
+    from demo import require
+
+    def asreview_rows(raw):
+        return rispy.load(io.StringIO(raw, newline=None), skip_unknown_tags=True)
+
+    cli = build("cli")
+    with tempfile.TemporaryDirectory(prefix="moonris-screen-") as folder:
+        out = Path(folder)
+        for name, status in [("screening", 1), ("ambiguous", 0)]:
+            invoke(cli, "split", ROOT / f"fixtures/{name}.ris", out / name, expected=status)
+        screening = (out / "screening/valid.ris").read_bytes().decode()
+        ambiguous = (out / "ambiguous/valid.ris").read_bytes().decode()
+        require(ambiguous.encode() == (ROOT / "fixtures/ambiguous.ris").read_bytes(),
+                "unexpected change to ambiguous line")
+    wanted = [("A", "review-A", ["audit A", "ASReview_relevant"]),
+              ("C", "review-C", ["audit C", "ASReview_irrelevant"])]
+    require([(r["title"], r["id"], r["notes"]) for r in asreview_rows(screening)] == wanted,
+            "rispy: detached screening labels")
+    require([r["authors"] for r in asreview_rows(ambiguous)] == [["Y"]],
+            "rispy no longer treats ER - prose as a continuation")
+    data = archive.read_bytes() if archive else get(
+        "https://download.mooncakes.io/user/layooo-lyers/ris/0.2.0.zip")
+    counts = run(samples + exports + [screening, ambiguous], peer=data)
+    before, after = counts[:len(samples)], counts[len(samples):-2]
+    require(sum(before) == 412, "peer: raw import total")
+    for name, actual, result in zip(names, after, results, strict=True):
+        require(actual == len(result["records"]), f"{name}: peer reimport count")
+    require(counts[-2] == [[title, [], [key], notes] for title, key, notes in wanted],
+            "peer: detached screening labels")
+    require(counts[-1] == [["", [], [], []], ["", ["Y"], [], []]],
+            "peer behavior changed for ER - prose")
+    print(f"layooo-lyers/ris 0.2.0: {sum(before)} raw, {sum(after)} reimported.")
+    print("Both readers retain A/C notes. ER - prose: rispy 1 record, peer 2 records.")
+
+
+def expected_doi(value):
+    """Independently decode a resolver path and quote each DOI segment."""
+    prefix = re.match(r"^(?:https?://)?(?:dx\.)?doi\.org/", value, re.I)
+    if prefix:
+        path = re.split("[?#]", value[prefix.end():].strip(), maxsplit=1)[0]
+        if re.search(r"%(?![0-9a-fA-F]{2})", path):
+            return value
+        try:
+            bare = unquote(path, errors="strict")
+        except UnicodeError:
+            return value
+    else:
+        bare = re.sub(r"^doi:\s*", "", value, flags=re.I)
+    if not re.fullmatch(r"10\.[0-9]{4,9}/[^\s\x00-\x1f\x7f]+", bare):
+        return value
+    parts = bare.split("/")
+    return "https://doi.org/" + parts[0] + "".join(
+        ("%2F" if part in (".", "..") else "/") + quote(part, safe="():;") for part in parts[1:])
+
+
+def expected_line(item):
+    """Assemble plain text from the serialized CSL fields, independently of MoonCite."""
+
+    names = "; ".join(a["literal"].strip() for a in item.get("author", []))
+    volume = item.get("volume", "")
+    if "issue" in item:
+        volume += f"({item['issue']})"
+    issue = ": ".join(x for x in (volume, item.get("page")) if x)
+    year = str(item["issued"]["date-parts"][0][0]) if "issued" in item else ""
+    journal = ", ".join(x for x in (item.get("container-title"), year, issue) if x)
+    doi = expected_doi(item.get("DOI", ""))
+    parts = [part.strip() for part in (names, item["title"], journal, doi) if part]
+    return "".join(p + (" " if p[-1] in ".?!。！？…" else ". ") for p in parts[:-1]) + parts[-1]
+
+
+def compare_citations(names, samples, results, gb=False, archive=None):
+    from commands import build, invoke
+    from demo import read, require, verify_schema
+
+    cite = build("examples/mooncite", frozen=False)
+    items_all, codes = [], Counter()
+    original, scoped = [], []
+    with tempfile.TemporaryDirectory(prefix="moonris-cite-") as folder:
+        source = Path(folder) / "journal.ris"
+        for index, (name, text, ref) in enumerate(zip(names, samples, results, strict=True)):
+            source.write_bytes(text.encode())
+            out = Path(folder) / str(index)
+            ids = [f"ris-{r['record']}" for r in ref["records"] if r["kind"] == "JOUR" and
+                   any(tag in ("TI", "T1") and value.strip() for tag, value in r["fields"])]
+            invoke(cite, source, out, expected=int(ref["rejected"] > 0 or
+                                                   len(ids) != len(ref["records"])))
+            items = read(out / "items.json")
+            require([item["id"] for item in items] == ids, f"{name}: conversion order")
+            if gb and items:
+                prefix = f"source-{index}"
+                dest = Path(folder) / prefix
+                invoke(cite, "--id-prefix", prefix, source, dest,
+                       expected=int(ref["rejected"] > 0 or len(ids) != len(ref["records"])))
+                require(read(dest / "items.json") == [dict(i, id=f"{prefix}-{i['id']}") for i in items],
+                        f"{name}: batch prefix changed the metadata")
+                original.append(out / "items.json")
+                scoped.append(dest / "items.json")
+            rendered = (out / "bibliography.txt").read_bytes().decode()
+            require(rendered == "".join(expected_line(item) + "\n" for item in items),
+                    f"{name}: reference text or separators")
+            require(len(rendered.splitlines()) == len(items), f"{name}: embedded line break")
+            codes.update(read(out / "conversion.json")["by_code"])
+            items_all.extend(items)
+        if gb:
+            import gb7714
+
+            gb7714.check(archive.read_bytes() if archive else get(gb7714.URL),
+                         Path(folder), original, scoped)
+    require(len(items_all) == 267 and codes["MissingTitle"] == 6 and
+            codes["UnsupportedType"] == 117, "unexpected citation totals")
+    verify_schema(items_all)
+    full = [item for item in items_all if len(item.get("issued", {}).get("date-parts", [[]])[0]) == 3]
+    require(len(full) == 193 and len({item["DOI"] for item in full}) == 98, "Unexpected date precision")
+    print("Citations: 267 full lines, 6 missing titles, 117 unsupported types.",
+          codes["UnrecognizedDOI"], "unrecognized DOI values.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", action="store_true", help="also verify file-level splits")
+    parser.add_argument("--cite", action="store_true", help="check all rendered lines and CSL metadata")
+    parser.add_argument("--gb", action="store_true", help="also test prefixed batches in gb7714-mbt 0.5.0")
+    parser.add_argument("--gb-archive", type=Path, help="local pinned gb7714-mbt source zip for --gb")
+    parser.add_argument("--peer", action="store_true", help="also run layooo-lyers/ris 0.2.0 and rispy")
+    parser.add_argument("--peer-archive", type=Path, help="use a local Mooncakes 0.2.0 zip with --peer")
+    parser.add_argument("--cache", type=Path, help="read all 51 named RIS files from this directory")
+    parser.add_argument("--save-cache", type=Path, help="copy verified fixtures into a new directory")
     args = parser.parse_args()
-    names, samples = fetch()
+    names, samples = fetch(args.cache)
+    if args.save_cache:
+        args.save_cache.mkdir()
+        for name, text in zip(names, samples, strict=True):
+            (args.save_cache / Path(name).name).write_bytes(text.encode())
     results = run(samples)
     compare(names, samples, results)
-    if args.cli:
-        compare_files(names, samples, results)
+    if args.cli or args.peer:
+        exports = compare_files(names, samples, results)
+        if args.peer:
+            compare_readers(names, samples, exports, results, args.peer_archive)
+    if args.cite or args.gb:
+        compare_citations(names, samples, results, args.gb, args.gb_archive)

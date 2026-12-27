@@ -1,0 +1,6 @@
+import {
+  "layooo-lyers/ris",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

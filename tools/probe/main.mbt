@@ -36,9 +36,9 @@ fn probe(raw : String) -> Json {
   let records : Array[Json] = []
   for record in doc.records {
     records.push({
+      "record": @json.to_json(record.source.unwrap().record),
       "kind": Json::string(record.kind),
-      "authors": @json.to_json(record.values("AU")),
-      "titles": @json.to_json(record.values("TI")),
+      "fields": @json.to_json([ for f in record.fields => (f.tag, f.value) ]),
     })
   }
   let codes = [ for d in doc.diagnostics => @debug.to_string(d.code) ]

@@ -9,7 +9,7 @@ from pathlib import Path
 import rispy
 
 from commands import build, invoke
-from corpus import REVISIONS, get
+from corpus import REVISIONS, expected_doi, get
 from demo import fields, inspect, read, require, verify_schema
 
 BASE = "tests/demo_data/_baseline.ris"
@@ -47,7 +47,8 @@ def baseline(cli, cite, path, out):
     require(len(records) == len(rows) == len(items) == len(lines) == len(saved) == 100,
             "expected 100 imported, normalized, converted and rendered records")
     require(read(out / "conversion.json")["by_code"] ==
-            {"PartialDate": 100, "UnmappedField": 1803}, "unexpected conversion notices")
+            {"PartialDate": 7, "DatePrecision": 93, "UnmappedField": 1710, "SamePage": 12},
+            "unexpected conversion notices")
     total, differences = Counter(), []
     for index, (record, ref, item, line, restored) in enumerate(zip(records, rows, items, lines, saved), 1):
         where = f"ASReview record {index}"
@@ -72,12 +73,28 @@ def baseline(cli, cite, path, out):
                 differences.append(index)
         require(item["id"] == f"ris-{index}" and item["type"] == "article-journal", where)
         require(item["author"] == [{"literal": a} for a in ref["authors"]], f"{where}: names")
-        require(item["issued"]["date-parts"] == [[int(ref["year"])]], f"{where}: numeric year")
+        date = [int(part) for part in ref.get("date", ref["year"]).split("/")]
+        require(date[0] == int(ref["year"]) and item["issued"]["date-parts"] == [date],
+                f"{where}: calendar precision")
         require(item["title"] == ref["title"] and item["DOI"] == ref["doi"] and
                 item["container-title"] == ref["alternate_title3"], f"{where}: CSL fields")
-        required = ["; ".join(ref["authors"]), ref["title"], ref["alternate_title3"],
-                    ref["doi"], ref["year"]]
-        require(all(part in line for part in required), f"{where}: rendered reference")
+        # Reconstruct the complete reference independently from rispy fields.
+        authors = "; ".join(name.strip() for name in ref["authors"])
+        title = ref["title"].strip()
+        journal = f"{ref['alternate_title3']}, {ref['year']}"
+        volume = ref.get("volume", "")
+        if "number" in ref:
+            volume += f"({ref['number']})"
+        pages = ref.get("start_page", "")
+        if ref.get("end_page", pages) != pages:
+            pages += "-" + ref["end_page"]
+        issue = ": ".join(x for x in (volume, pages) if x)
+        if issue:
+            journal += ", " + issue
+        expected = "".join(p + (" " if p.endswith((".", "?", "!")) else ". ")
+                           for p in (authors, title, journal))
+        require(line == expected + expected_doi(ref["doi"]),
+                f"{where}: rendered line differs from rispy metadata")
     require((total["AU"], total["KW"], total["AB"]) == (648, 390, 98), "unexpected field counts")
     require(differences == [11, 18, 59, 64, 81, 91, 95, 96], "abstract differences changed")
     print("ASReview: 100 JOUR, 648 AU, 390 KW, 98 AB. CSL schema and 100 references OK.")
@@ -95,7 +112,8 @@ def many(cli, cite, path, out):
     item, = items
     require([n["literal"] for n in item["author"]] == authors, "CSL author list changed")
     text = (out / "bibliography.txt").read_bytes().decode()
-    require(text.startswith("; ".join(a.strip() for a in authors) + ". "), "rendered list shortened")
+    require(text == "; ".join(a.strip() for a in authors) + ". " + ref["title"] + "\n",
+            "long reference or its separators changed")
     print("ASReview: 7456 ordered AU values match rispy, CSL-JSON and the rendered list.")
 
 
