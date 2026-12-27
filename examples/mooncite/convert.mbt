@@ -46,8 +46,11 @@ fn slot(tag : String) -> (String, Int32)? {
     "JO" => Some(("container-title", 0))
     "JF" => Some(("container-title", 1))
     "T2" => Some(("container-title", 2))
+    "JA" => Some(("container-title-short", 0))
+    "J2" => Some(("container-title-short", 1))
     "PY" => Some(("issued", 0))
     "Y1" => Some(("issued", 1))
+    "DA" => Some(("issued", 2))
     "DO" => Some(("DOI", 0))
     "VL" => Some(("volume", 0))
     "IS" => Some(("issue", 0))
@@ -62,7 +65,8 @@ fn slot(tag : String) -> (String, Int32)? {
 fn selections(record : @moonris.Record) -> Map[String, @moonris.Field] {
   let result : Map[String, @moonris.Field] = Map([])
   for f in record.fields {
-    guard slot(f.tag) is Some((key, priority)) && !f.value.trim().is_empty() else {
+    guard slot(f.tag) is Some((key, priority)) &&
+      !f.value.trim_by(Char::is_whitespace).is_empty() else {
       continue
     }
     if result.get(key) is Some(prev) &&
@@ -72,15 +76,91 @@ fn selections(record : @moonris.Record) -> Map[String, @moonris.Field] {
     }
     result[key] = f
   }
+  if result.get("issued") is Some(date) {
+    result["issued"] = refine_date(record, date)
+  }
+  journal_titles(record, result)
   result
 }
 
 ///|
-fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
+// Parse the URL layer only for resolver URLs. In a bare DOI, "?" and "#"
+// are identifier characters and even a literal "%23" must survive a round trip.
+fn doi_link(value : StringView) -> String? {
+  let lower = value.to_lower()
+  let mut doi = value
+  for
+    prefix in [
+      "doi:", "doi.org/", "dx.doi.org/", "https://doi.org/", "http://doi.org/", "https://dx.doi.org/",
+      "http://dx.doi.org/",
+    ] {
+    if lower.has_prefix(prefix) {
+      doi = value[prefix.length():].trim_by(Char::is_whitespace)
+      if prefix != "doi:" {
+        doi = doi.before("?").unwrap_or(doi)
+        doi = doi.before("#").unwrap_or(doi)
+        let decoded = @percent.decode(doi) catch { _ => return None }
+        doi = decoded[:]
+      }
+      break
+    }
+  }
+  guard doi.has_prefix("10.") &&
+    doi.find("/") is Some(slash) &&
+    slash >= 7 &&
+    slash <= 12 &&
+    slash + 1 < doi.length() &&
+    doi[3:slash].iter().all(Char::is_ascii_digit) &&
+    !doi.iter().any(fn(c) { c.is_whitespace() || c.is_ascii_control() }) else {
+    return None
+  }
+  let path = StringBuilder()
+  path.write_string("https://doi.org/")
+  let mut separator = ""
+  for segment in doi.split("/") {
+    // A browser collapses literal dot segments before requesting the DOI.
+    if segment == "." || segment == ".." {
+      path.write_string("%2F")
+    } else {
+      path.write_string(separator)
+    }
+    path.write_string(
+      @percent.encode(segment)
+      .replace_all(old="%28", new="(")
+      .replace_all(old="%29", new=")")
+      .replace_all(old="%3A", new=":")
+      .replace_all(old="%3B", new=";"),
+    )
+    separator = "/"
+  }
+  Some(path.to_string())
+}
+
+///|
+fn valid_prefix(name : String) -> Bool {
+  fn alphanumeric(c : Char) {
+    c.is_ascii_alphabetic() || c.is_ascii_digit()
+  }
+  name.length() >= 1 &&
+  name.length() <= 64 &&
+  alphanumeric(name.iter().next().unwrap()) &&
+  name.all(c => alphanumeric(c) || "-_.".contains_char(c))
+}
+
+///|
+fn journal(
+  record : @moonris.Record,
+  notices : Array[Notice],
+  prefix : String,
+) -> Json? {
   let source = record.source.unwrap()
   fn note(line : Int32, tag : String, code : String, message : String) -> Unit {
     let severity = match code {
-      "UnmappedField" | "PartialDate" | "DuplicateField" => "info"
+      "UnmappedField"
+      | "PartialDate"
+      | "DuplicateField"
+      | "DatePrecision"
+      | "SamePage" => "info"
       _ => "warning"
     }
     notices.push({ record: source.record, line, tag, severity, code, message, })
@@ -104,14 +184,15 @@ fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
   }
 
   let chosen = selections(record)
+  let page = pages(chosen)
   let item : Map[String, Json] = {
-    "id": Json::string("ris-\{source.record}"),
+    "id": Json::string("\{prefix}ris-\{source.record}"),
     "type": "article-journal",
   }
   let authors : Array[Json] = []
   for field in record.fields {
     let tag = field.tag
-    let value = field.value.trim()
+    let value = field.value.trim_by(Char::is_whitespace)
     let line = field.source.unwrap().start_line
     if value.is_empty() {
       note(line, tag, "EmptyField", "Empty value omitted.")
@@ -122,26 +203,72 @@ fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
       authors.push({ "literal": Json::string(field.value) })
       continue
     }
-    guard slot(tag) is Some((key, _)) else {
+    guard slot(tag) is Some((slot_name, _)) else {
       note(
         line, tag, "UnmappedField", "Outside the JOUR mapping. Kept in valid.ris.",
       )
       continue
     }
+    let key = if tag == "JO" &&
+      chosen.get("container-title-short") is Some(short) &&
+      short.tag == "JO" {
+      "container-title-short"
+    } else {
+      slot_name
+    }
+    if key == "end-page" {
+      match page {
+        NoStart => {
+          note(line, tag, "EndWithoutStart", "EP without SP. Omitted page.")
+          continue
+        }
+        Range(_) => {
+          note(
+            line, tag, "PageRange", "SP already looks like a range. Omitted EP.",
+          )
+          continue
+        }
+        Single(start) => {
+          if start[:] == value {
+            note(
+              line, tag, "SamePage", "EP equals SP. Kept the single start page.",
+            )
+          } else {
+            note(
+              line, tag, "ConflictingField", "First EP equals SP. Kept the single start page.",
+            )
+          }
+          continue
+        }
+        Joined(_) => ()
+      }
+    }
     let winner = chosen.get(key).unwrap()
     let kept = winner.source.unwrap().start_line
     if kept != line {
-      let code = if winner.value.trim() == value {
+      let chosen_value = winner.value.trim_by(Char::is_whitespace)
+      let code = if chosen_value == value {
         "DuplicateField"
+      } else if key == "issued" &&
+        @date.parts(chosen_value) is Some(used) &&
+        @date.parts(value) is Some(alt) &&
+        used.length() >= alt.length() &&
+        consistent(used, alt) {
+        "DatePrecision"
       } else {
         "ConflictingField"
       }
-      note(line, tag, code, "Used \{winner.tag} at line \{kept} for \{key}.")
+      let message = if key == "issued" && @date.parts(chosen_value) is None {
+        "Omitted issued. Selected \{winner.tag} at line \{kept} is invalid. No fallback."
+      } else {
+        "Used \{winner.tag} at line \{kept} for \{key}."
+      }
+      note(line, tag, code, message)
       continue
     }
     match key {
       "issued" =>
-        match date_parts(value) {
+        match @date.parts(value) {
           None =>
             note(
               line, tag, "InvalidDate", "Unsupported or invalid calendar date. Omitted issued.",
@@ -163,10 +290,20 @@ fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
             item[key] = { "date-parts": @json.to_json([parts]) }
           }
         }
-      "end-page" =>
-        if !chosen.contains("page") {
-          note(line, tag, "EndWithoutStart", "EP without SP. Omitted page.")
+      "DOI" => {
+        if doi_link(value) is None {
+          note(
+            line, tag, "UnrecognizedDOI", "Unrecognized DOI format. Kept the supplied value without adding a link.",
+          )
         }
+        item[key] = Json::string(value.to_owned())
+      }
+      "page" =>
+        match page {
+          Joined(p) | Single(p) | Range(p) => item[key] = Json::string(p)
+          NoStart => ()
+        }
+      "end-page" => ()
       _ => item[key] = Json::string(value.to_owned())
     }
   }
@@ -182,21 +319,7 @@ fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
     )
   }
   if !chosen.contains("issued") {
-    note(source.start_line, "TY", "MissingDate", "No date in PY or Y1.")
-  }
-  if chosen.get("page") is Some(first) && chosen.get("end-page") is Some(last) {
-    let start = first.value.trim()
-    let end = last.value.trim()
-    if start.contains_any(chars="-–—") {
-      note(
-        last.source.unwrap().start_line,
-        last.tag,
-        "PageRange",
-        "SP already looks like a range. Omitted EP.",
-      )
-    } else if start != end {
-      item["page"] = Json::string("\{start}-\{end}")
-    }
+    note(source.start_line, "TY", "MissingDate", "No date in PY, Y1 or DA.")
   }
   if !authors.is_empty() {
     item["author"] = Json::array(authors)
@@ -205,11 +328,11 @@ fn journal(record : @moonris.Record, notices : Array[Notice]) -> Json? {
 }
 
 ///|
-fn convert(doc : @moonris.Document) -> Conversion {
+fn convert(doc : @moonris.Document, prefix~ : String = "") -> Conversion {
   let items = []
   let notices = []
   for record in doc.records {
-    if journal(record, notices) is Some(item) {
+    if journal(record, notices, prefix) is Some(item) {
       items.push(item)
     }
   }

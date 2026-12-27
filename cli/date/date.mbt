@@ -15,7 +15,7 @@ fn days_in_month(year : Int32, month : Int32) -> Int32 {
 ///|
 // Allow empty trailing RIS components and an empty fourth (free-text) slot.
 // Never move a day across an empty month, guess text dates or fill missing parts.
-fn date_parts(value : StringView) -> Array[Int32]? {
+pub fn parts(value : StringView) -> Array[Int32]? {
   guard value.length() >= 4 && value.length() <= 11 else { return None }
   let iso = value.contains_char('-')
   let fields = value.split(if iso { "-" } else { "/" }).collect()

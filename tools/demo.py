@@ -98,6 +98,9 @@ def recover(cli, out):
 def citations(cite, out):
     source = FIXTURES / "journal.ris"
     result = invoke(cite, source, out, expected=1)
+    summary = result.stdout.decode().splitlines()
+    require(summary[0] == "有效文献 3 条，隔离 1 段" and
+            "MoonCite 排版 2 条，跳过 1 条" in summary[2], "incorrect summary units")
     report = read(out / "report.json")
     require(report["counts"] == {"total": 4, "valid": 3, "rejected": 1, "warnings": 0},
             "RIS and conversion failures were conflated")
@@ -122,7 +125,7 @@ def citations(cite, out):
     text = (out / "bibliography.txt").read_bytes().decode()
     require(text == (
         "Wickham, Hadley. Tidy Data. Journal of Statistical Software, 2014, 59(10): 1-23. "
-        "doi:10.18637/jss.v059.i10\n"
+        "https://doi.org/10.18637/jss.v059.i10\n"
         '示例实验室, 中文组; 陈. 观察 "ER" 与 Unicode 🚲. 示例期刊, 2024\n'
     ), "MoonCite output changed")
     print("3. JOUR 转换和 MoonCite 排版通过。")

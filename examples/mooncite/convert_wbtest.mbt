@@ -122,9 +122,9 @@ test "missing title skips, missing journal and date only warn, existing range wi
     @json.to_json(result.notices)
     is [
       { "severity": "skipped", "code": "MissingTitle", "line": 1, .. },
+      { "code": "PageRange", "line": 7, .. },
       { "code": "MissingJournal", "line": 4, .. },
       { "code": "MissingDate", "line": 4, .. },
-      { "code": "PageRange", "line": 7, .. },
     ],
   )
 }
@@ -158,7 +158,7 @@ test "MoonCite consumes the serialized numeric date and preserves literals and o
   assert_eq([date.year, date.month, date.day], [2024, 2, 29])
   assert_eq(
     bibliography(data),
-    "Research Group, East; 张华. \"ER\" & Δ. Journal, 2024, 3(5): 4-8. doi:10.0000/example\nUndated",
+    "Research Group, East; 张华. \"ER\" & Δ. Journal, 2024, 3(5): 4-8. https://doi.org/10.0000/example\nUndated",
   )
 }
 
