@@ -35,13 +35,32 @@ EXPECTED_DIFFS = {
 }
 
 
-def get(url):
+def get(url, *, accept=None):
     # A file allows curl to truncate a partial response before retrying.
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / "data"
+        headers = ["-H", f"Accept: {accept}"] if accept else []
         subprocess.run(["curl", "-fsSL", "--retry", "3", "--retry-all-errors",
-                        "--max-time", "90", "-o", output, url], check=True)
+                        "--max-time", "90", *headers, "-o", output, url], check=True)
         return output.read_bytes()
+
+
+def read_sample(name, digest, cache=None):
+    """Keep the revision and digest fixed even when the raw endpoint is down."""
+    if cache is not None:
+        data = (cache / Path(name).name).read_bytes()
+    else:
+        owner, project, path = name.split("/", 2)
+        repo = f"{owner}/{project}"
+        revision = REVISIONS[repo]
+        try:
+            data = get(f"https://raw.githubusercontent.com/{repo}/{revision}/{quote(path)}")
+        except subprocess.CalledProcessError:
+            data = get(f"https://api.github.com/repos/{repo}/contents/{quote(path)}?ref={revision}",
+                       accept="application/vnd.github.raw+json")
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"{name}: SHA-256 mismatch")
+    return data
 
 
 def fetch(cache=None):
@@ -51,19 +70,11 @@ def fetch(cache=None):
     if len(set(Path(name).name for name in names)) != 51 or len(names) != 51:
         raise ValueError("Expected 51 distinct fixture filenames")
 
-    def load(name):
-        owner, project, path = name.split("/", 2)
-        repo = f"{owner}/{project}"
-        if cache is not None:
-            return (cache / Path(path).name).read_bytes()
-        return get(f"https://raw.githubusercontent.com/{repo}/{REVISIONS[repo]}/{quote(path)}")
+    def load(name, digest):
+        return read_sample(name, digest, cache).decode("utf-8")
 
-    samples = []
-    with ThreadPoolExecutor(6) as pool:
-        for name, digest, data in zip(names, hashes, pool.map(load, names), strict=True):
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError(f"{name}: SHA-256 mismatch")
-            samples.append(data.decode("utf-8"))
+    with ThreadPoolExecutor(4) as pool:
+        samples = list(pool.map(load, names, hashes))
     if len(set(samples)) != 51:
         raise ValueError("Expected 51 distinct samples")
     return names, samples

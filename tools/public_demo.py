@@ -1,6 +1,5 @@
 """Compare real ASReview exports with rispy and validate the actual rendered metadata."""
 import argparse
-import hashlib
 import io
 import tempfile
 from collections import Counter
@@ -9,7 +8,7 @@ from pathlib import Path
 import rispy
 
 from commands import build, invoke
-from corpus import REVISIONS, expected_doi, get
+from corpus import expected_doi, read_sample
 from demo import fields, inspect, read, require, verify_schema
 
 BASE = "tests/demo_data/_baseline.ris"
@@ -22,11 +21,7 @@ SHA256 = {
 
 def sample(name, root, cache):
     path = root / Path(name).name
-    commit = REVISIONS["asreview/asreview"]
-    url = f"https://raw.githubusercontent.com/asreview/asreview/{commit}/{name}"
-    data = (cache / path.name).read_bytes() if cache else get(url)
-    require(hashlib.sha256(data).hexdigest() == SHA256[name], f"unexpected bytes for {name}")
-    path.write_bytes(data)
+    path.write_bytes(read_sample(f"asreview/asreview/{name}", SHA256[name], cache))
     return path
 
 

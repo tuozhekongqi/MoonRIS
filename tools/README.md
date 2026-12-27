@@ -74,7 +74,9 @@ uv run --no-project --with rispy==0.10.0 --with jsonschema==4.25.1 python -X utf
 uv run --no-project --with rispy==0.10.0 python -X utf8 tools/test_review_web.py --corpus --cache ../moonris-fixtures
 ```
 
-The [manifest](corpus.sha256) pins the 51 files from the repository revisions below. Each input must match its SHA-256 digest before decoding. The test preserves the initial BOM and embeds the source strings with `moon tool embed` in a temporary workspace. For cached runs, use `--cache DIR` with the 51 original basenames, plus `--peer-archive FILE` with `--peer` for a local copy of the matching Mooncakes ZIP. MoonCite must also be available to run `--cite`. No upstream abstracts or comparison library source are committed.
+The [manifest](corpus.sha256) pins the 51 files from the repository revisions below. If the raw download fails after retries, the reader requests the same path and commit through the [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content). A SHA-256 mismatch stops the run before decoding. The test preserves the initial BOM and embeds the source strings with `moon tool embed` in a temporary workspace.
+
+For cached runs, use `--cache DIR` with the 51 original basenames, plus `--peer-archive FILE` with `--peer` for a local copy of the matching Mooncakes ZIP. Missing or changed cached samples fail locally. [Reader tests](test_corpus.py) exercise both download paths and the read-only cache. MoonCite must also be available to run `--cite`. No upstream abstracts or comparison library source are committed.
 
 | Check | Reproduced on 2026-12-27 |
 |---|---|

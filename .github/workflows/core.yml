@@ -159,6 +159,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/verify"
           source "$RUNNER_TEMP/verify/bin/activate"
           python -m pip install rispy==0.10.0 jsonschema==4.25.1
+          python -X utf8 tools/test_corpus.py
           python -X utf8 tools/corpus.py --cli --peer --cite --gb --save-cache "$RUNNER_TEMP/fixtures"
           python -X utf8 tools/public_demo.py --cache "$RUNNER_TEMP/fixtures"
           python -X utf8 tools/test_review_web.py --corpus --cache "$RUNNER_TEMP/fixtures"
