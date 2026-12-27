@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright-core");
 
@@ -28,10 +29,16 @@ async function run(browser, width, height) {
     await get("#file").setInputFiles({name, mimeType: "application/octet-stream", buffer});
     await get("#workspace:visible, #error:visible").waitFor();
   };
+  const recentDownloads = [];
   const download = async (button, name, expected) => {
-    const event = page.waitForEvent("download");
-    await button.click();
-    const file = await event;
+    // Chromium drops the 11th download in a one-second burst on fast runners.
+    // Pace real clicks before dispatch, keeping every file and byte check.
+    if (recentDownloads.length === 10) {
+      const remaining = recentDownloads.shift() + 1050 - performance.now();
+      if (remaining > 0) await delay(remaining);
+    }
+    const [file] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    recentDownloads.push(performance.now());
     assert.equal(file.suggestedFilename(), name);
     const bytes = fs.readFileSync(await file.path());
     if (expected) assert.deepEqual(bytes, expected);
