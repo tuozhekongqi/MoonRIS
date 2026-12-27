@@ -70,7 +70,7 @@ fn problem(d : @moonris.Diagnostic) -> String {
   } else {
     d.message()
   }
-  "异常 #\{d.record}，第 \{d.line} 行发现 [\{@debug.to_string(d.code)}] \{reason}"
+  "隔离段 #\{d.record}，第 \{d.line} 行发现 [\{@debug.to_string(d.code)}] \{reason}"
 }
 
 ///|
@@ -79,9 +79,7 @@ pub fn Batch::summary(self : Batch) -> String {
   let valid = self.doc.records.length()
   let rejected = self.doc.rejected.length()
   let out = StringBuilder()
-  out.write_string(
-    "读取 \{valid + rejected} 条，有效 \{valid} 条，异常 \{rejected} 条",
-  )
+  out.write_string("有效文献 \{valid} 条，隔离 \{rejected} 段")
   for d in self.doc.diagnostics {
     if !d.is_error() {
       out.write_string(

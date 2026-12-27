@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from commands import build, invoke
+from commands import ROOT, build, invoke
 
 
 class FileTests(unittest.TestCase):
@@ -53,6 +53,36 @@ class FileTests(unittest.TestCase):
         self.assertEqual(info["counts"]["total"], 0)
         self.assertEqual(info["records"], [])
 
+    def test_text_counts_separate_notes_from_references(self):
+        rows = ["opening note\n"]
+        for n in range(6):
+            rows.append(f"TY  - JOUR\nTI  - Title {n}\nER  -\nNote {n}\n")
+        self.source.write_bytes("".join(rows).encode())
+        text = invoke(self.cli, "check", self.source, expected=1).stdout.decode()
+        self.assertEqual(text.splitlines()[0], "有效文献 6 条，隔离 7 段")
+        self.assertEqual(text.count("隔离段 #"), 7)
+        info = json.loads(invoke(self.cli, "inspect", self.source, expected=1).stdout)
+        self.assertEqual(info["counts"], {"total": 13, "valid": 6, "rejected": 7, "warnings": 0})
+        self.assertEqual([r["record"] for r in info["records"]], [2, 4, 6, 8, 10, 12])
+
+    def test_screening_labels_follow_the_original_id(self):
+        path = ROOT / "fixtures/screening.ris"
+        out = self.root / "screening"
+        invoke(self.cli, "split", path, out, expected=1)
+        data = path.read_bytes()
+        first, bad, last = (b"TY  - " + part for part in data.split(b"TY  - ")[1:])
+        self.assertEqual((out / "valid.ris").read_bytes(), first + last)
+        self.assertEqual((out / "rejected.raw").read_bytes(), bad)
+        for source, expected, numbers in [(path, 1, [1, 3]), (out / "valid.ris", 0, [1, 2])]:
+            records = json.loads(invoke(self.cli, "inspect", source, expected=expected).stdout)["records"]
+            self.assertEqual([r["record"] for r in records], numbers)
+            for record, name, label in zip(records, "AC", ["relevant", "irrelevant"], strict=True):
+                self.assertEqual([(f["tag"], f["value"]) for f in record["fields"]], [
+                    ("TI", name), ("ID", f"review-{name}"), ("N1", f"audit {name}"),
+                    ("N1", f"ASReview_{label}"),
+                ])
+        self.assertEqual(bad, b"TY  - JOUR\nTI  - B\nID  - review-B\nN1  - audit B\nN1  - ASReview_not_seen\n")
+
     def test_large_multibyte_field_and_continuations_cross_the_file_boundary(self):
         title = "🚲" + "大" * 349526  # just over 1 MiB of UTF-8
         abstract = "line" + "\n  new" * 4096
@@ -64,6 +94,26 @@ class FileTests(unittest.TestCase):
         result = invoke(self.cli, "inspect", target / "valid.ris")
         record, = json.loads(result.stdout)["records"]
         self.assertEqual([f["value"] for f in record["fields"]], [title, abstract])
+
+    def test_batched_writes_keep_order_across_mixed_and_oversized_records(self):
+        raw, accepted, rejected = [b"\xef\xbb\xbf"], [], []
+        for n in range(1025):
+            if n % 41 == 0:
+                bad = ("TY  - JOUR\r\nTI  - " + ("损坏" * 5000) + "\r\n").encode()
+                raw.append(bad)
+                rejected.append(bad)
+            value = "🚲" * (200000 if n == 512 else 256)
+            good = f"TY  - JOUR\nID  - {n}\nTI  - {value}\nER  -\n".encode()
+            accepted.append(good)
+            raw.append(good.replace(b"\n", b"\r\n"))
+        self.source.write_bytes(b"".join(raw))
+        out = self.root / "many"
+        invoke(self.cli, "split", self.source, out, expected=1)
+        self.assertEqual((out / "valid.ris").read_bytes(), b"".join(accepted))
+        self.assertEqual((out / "rejected.raw").read_bytes(), b"".join(rejected))
+        report = json.loads((out / "report.json").read_bytes())
+        offsets = [span["rejected_offset"] for span in report["spans"] if span["status"] == "rejected"]
+        self.assertEqual(offsets, [i * len(rejected[0]) for i in range(len(rejected))])
 
     def test_strict_stops_at_first_error_and_accepts_warnings(self):
         self.source.write_bytes(b"TY  - JOUR\nTI  -X\nER  -\n")

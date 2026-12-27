@@ -1,9 +1,11 @@
 ///|
 // Source views use UTF-16 code units. Convert each disjoint part once and
 // index the original UTF-8 bytes, including any BOM and inter-record gaps.
-fn partition(batch : Batch) -> (Bytes, Json) raise {
+async fn partition(batch : Batch, file : @fs.File) -> Json {
+  defer file.close()
   let spans : Array[Json] = []
-  let rejected = @buffer.Buffer()
+  let rejected = @io.BufferedWriter(file, size=65536)
+  let mut rejected_offset = 0
   let mut offset = 0
   for part in batch.doc.parts() {
     let chunk = @utf8.encode(part.raw())
@@ -24,8 +26,9 @@ fn partition(batch : Batch) -> (Bytes, Json) raise {
         span["end_line"] = @json.to_json(s.end_line)
         if part is Quarantined(_) {
           span["status"] = "rejected"
-          span["rejected_offset"] = @json.to_json(rejected.length())
-          rejected.write_bytesview(batch.input[offset:end])
+          span["rejected_offset"] = @json.to_json(rejected_offset)
+          rejected.write(batch.input[offset:end])
+          rejected_offset += chunk.length()
         } else {
           span["status"] = "valid"
         }
@@ -35,13 +38,36 @@ fn partition(batch : Batch) -> (Bytes, Json) raise {
     offset = end
   }
   guard offset == batch.input.length() else { fail("Unaccounted input bytes") }
-  let report : Json = {
+  rejected.flush()
+  {
     "input_bytes": @json.to_json(offset),
     "counts": counts(batch.doc),
     "spans": Json::array(spans),
     "diagnostics": diagnostics(batch.doc),
   }
-  (rejected.to_bytes(), report)
+}
+
+///|
+// Normalize complete records together, without building a second full-size
+// UTF-16 document and its UTF-8 encoding. A single large record stays intact.
+async fn write_valid(
+  records : ReadOnlyArray[@moonris.Record],
+  file : @fs.File,
+) -> Unit {
+  defer file.close()
+  let mut start = 0
+  let mut size = 0
+  for i, record in records {
+    size += record.source.unwrap().raw.length()
+    if size >= 262144 || i + 1 == records.length() {
+      guard @moonris.write(records[start:i + 1]) is Ok(text) else {
+        fail("Cannot normalize the accepted records")
+      }
+      file.write(@utf8.encode(text))
+      start = i + 1
+      size = 0
+    }
+  }
 }
 
 ///|
@@ -59,16 +85,12 @@ pub async fn Batch::split(
       "Use a new output directory. Destination already exists or is empty: \{output}",
     )
   }
-  guard @moonris.write(self.doc.records) is Ok(valid) else {
-    fail("Cannot normalize the accepted records")
-  }
-  let (rejected, report) = partition(self)
   guard @env.rand(12) is Some(random) else {
     fail("Cannot name the temporary directory")
   }
   let staging = "\{target}.moonris-\{@hex.encode(random)}.tmp"
   let created = []
-  async fn save(name : String, bytes : Bytes) -> Unit {
+  async fn create(name : String) -> @fs.File {
     guard name != "" &&
       name != "." &&
       name != ".." &&
@@ -77,8 +99,12 @@ pub async fn Batch::split(
     }
     let path = "\{staging}/\{name}"
     let file = @fs.open(path, mode=WriteOnly, create_mode=CreateNew)
-    defer file.close()
     created.push(path)
+    file
+  }
+  async fn save(name : String, bytes : Bytes) -> Unit {
+    let file = create(name)
+    defer file.close()
     file.write(bytes)
   }
 
@@ -92,8 +118,8 @@ pub async fn Batch::split(
     // Nonrecursive removal leaves unexpected files alone.
     @fs.remove(staging, allow_missing=true)
   }
-  save("valid.ris", @utf8.encode(valid))
-  save("rejected.raw", rejected)
+  write_valid(self.doc.records, create("valid.ris"))
+  let report = partition(self, create("rejected.raw"))
   save("report.json", @utf8.encode(report.stringify(indent=2) + "\n"))
   for name, text in extra {
     save(name, @utf8.encode(text))

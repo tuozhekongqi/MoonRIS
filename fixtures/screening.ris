@@ -1,0 +1,17 @@
+TY  - JOUR
+TI  - A
+ID  - review-A
+N1  - audit A
+N1  - ASReview_relevant
+ER  -
+TY  - JOUR
+TI  - B
+ID  - review-B
+N1  - audit B
+N1  - ASReview_not_seen
+TY  - JOUR
+TI  - C
+ID  - review-C
+N1  - audit C
+N1  - ASReview_irrelevant
+ER  -

@@ -24,14 +24,14 @@ fn main {
   let doc = @moonris.recover(SAMPLE)
   let good = doc.records.length()
   let bad = doc.rejected.length()
-  println("读取 \{good + bad} 条，有效 \{good} 条，异常 \{bad} 条")
+  println("有效文献 \{good} 条，隔离 \{bad} 段")
   for part in doc.parts() {
     match part {
       Gap(_) => ()
       Accepted(s) => println("记录 \{s.record} 有效")
       Quarantined(s) =>
         println(
-          "记录 \{s.record} 已隔离，原文第 \{s.start_line}–\{s.end_line} 行",
+          "隔离段 #\{s.record}，原文第 \{s.start_line}–\{s.end_line} 行",
         )
     }
   }
@@ -40,7 +40,7 @@ fn main {
       MissingER => "缺少 ER 结束标记"
       _ => issue.message()
     }
-    println("第 \{issue.line} 行，记录 \{issue.record}，\{reason}")
+    println("第 \{issue.line} 行，#\{issue.record}，\{reason}")
   }
   match @moonris.write(doc.records) {
     Ok(text) => {

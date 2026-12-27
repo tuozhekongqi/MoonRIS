@@ -25,9 +25,9 @@ def build(module, *, frozen=True):
     return Path(artifact).resolve()
 
 
-def invoke(artifact, *args, expected=0):
+def invoke(artifact, *args, expected=0, cwd=None):
     result = subprocess.run(
-        ["moonrun", artifact, "--", *args], capture_output=True, timeout=60,
+        ["moonrun", artifact, "--", *args], capture_output=True, timeout=60, cwd=cwd,
     )
     if result.returncode != expected:
         raise RuntimeError(
