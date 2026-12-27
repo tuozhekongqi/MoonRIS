@@ -4,6 +4,8 @@
 
 MoonRIS reads and writes RIS bibliography data in pure MoonBit. When a missing `ER` exposes two adjacent records, it keeps the damaged text separate and resumes at the next `TY`. Repeated authors, keywords, unknown tags and their order survive a structured round trip.
 
+The [library](lib/), [file commands](cli/), [review engine](examples/review/) and [citation converter](examples/mooncite/) run in MoonBit. Python scripts in [tools/](tools/) assemble the offline page and verify the results.
+
 **[Download the offline review page](https://github.com/tuozhekongqi/MoonRIS/releases/latest/download/MoonRIS.html)** · [Release and SHA-256](https://github.com/tuozhekongqi/MoonRIS/releases/latest) · [CI](https://github.com/tuozhekongqi/MoonRIS/actions/workflows/core.yml)
 
 Open `MoonRIS.html` locally in Chrome or Edge. Click **预览修复** → **确认修复** → **下载修复副本** → **撤销** to try a reversible repair. Choose **ASReview 预检** in the sample menu, then **ASReview** to inspect column conflicts and export a separate copy. The page runs entirely offline. The license panel under the MoonRIS logo identifies the source commit of the release.
@@ -93,6 +95,8 @@ moon -C examples/review run cmd --target wasm -- --asreview ../../fixtures/asrev
 The split exits 1 and writes `cli/screening/`. Records A and C retain their IDs, audit notes and `N1` screening labels. B's unseen label is confined to `rejected.raw`. The review command exits 0 and flags line 3 of a separate example. MoonRIS and rispy treat `ER - prose` as abstract text. The [second reader](tools/README.md) splits the author into another record. The advisory leaves the RIS unchanged.
 
 The third command writes `examples/review/lab-copy/`. Check `asreview.json` for source IDs, line numbers and decisions. The two [LAB 3.3 copies](examples/review/README.md) resolve mixed title and abstract columns and emit integer years. Use CSV for the first URL or RIS for long author lists. The original split is unchanged. Inspect the report first if a copy is withheld.
+
+Try [wrapped fields and DOI](fixtures/asreview-wrap.ris) in the offline page under **跨行字段与 DOI**. The LAB copies keep a wrapped organization or keyword as one entry. A local field's continuation stays out of the preceding title, abstract or year. Blank and duplicate DOI entries collapse to one nonblank value. Distinct DOI values stop both LAB exports until the source is reviewed.
 
 The [full workflow](tools/README.md#asreview-lab) checks real projects and SQLite values. With 51 pinned inputs, 46 nonempty RIS copies import 390 records. A control merge of 377 records exposes 34 missing titles and 26 missing abstracts across 39 records. The preflight identifies the same 39 and the corrected copy restores those fields.
 

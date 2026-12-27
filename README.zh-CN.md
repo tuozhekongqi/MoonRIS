@@ -4,6 +4,8 @@
 
 MoonRIS 是纯 MoonBit 实现的 RIS 文献读写库。批量文件中某条记录缺少 `ER` 时，库会保留这段原文，从下一个 `TY` 继续读取。多作者、多关键词、未知标签和重复字段按原顺序保存。
 
+[核心库](lib/)、[文件命令](cli/)、[复核引擎](examples/review/)和[引文转换](examples/mooncite/)均由 MoonBit 实现。[tools/](tools/) 中的 Python 脚本负责打包和验证。
+
 **[下载离线复核页 MoonRIS.html](https://github.com/tuozhekongqi/MoonRIS/releases/latest/download/MoonRIS.html)** · [版本与 SHA-256 校验值](https://github.com/tuozhekongqi/MoonRIS/releases/latest) · [自动测试](https://github.com/tuozhekongqi/MoonRIS/actions/workflows/core.yml)
 
 在 Chrome 或 Edge 中打开下载的单个 HTML，依次点「预览修复 → 确认修复 → 下载修复副本 → 撤销」。切换到「ASReview 预检」示例，点「ASReview」核对混用的题名、摘要和年份。页面离线运行，用户文件只在本地读取。点击左上角 MoonRIS 可查看发布页对应的源码提交与许可。
@@ -115,6 +117,8 @@ moon -C examples/review run cmd --target wasm -- --asreview ../../fixtures/asrev
 第一条命令返回 1。打开 `cli/screening/valid.ris` 可见 A 和 C 各自的 `ID`、普通笔记及 `N1` 筛选标签。B 的未读标签仅在 `rejected.raw` 中。第二条命令返回 0，并提示第 1 条的 `AB` 续行在第 3 行含 `ER - prose`。MoonRIS 与 rispy 把它读作一条记录，`layooo-lyers/ris 0.2.0` 会把作者拆到第二条。复核提示保留原文与核心诊断码。
 
 第三条命令把专用副本保存到 `examples/review/lab-copy/`。在 `asreview.json` 中核对源编号、行号和处理方式。`asreview.ris` 统一题名、摘要、作者标签并单独处理年份，`asreview.csv` 还能保留首个网址。遇到无法消解的文献边界或冲突标签，只提供原始分流和报告。详见[预检与导出规则](examples/review/README.md)。
+
+在离线页选择[「跨行字段与 DOI」](fixtures/asreview-wrap.ris)，再点「ASReview」。专用副本把跨行团体作者和关键词各保留为一项，避免未知字段续行串入题名、摘要或年份。重复 DOI 取首个非空值。若有不同的非空 DOI，清单会标出冲突行，暂停两种专用导出。
 
 [ASReview LAB 实际建项测试](tools/README.md#asreview-lab)覆盖 51 份固定输入，46 份非空 RIS 副本共导入 390 条。将原先可建项的 377 条合并，数据库中有 34 个题名、26 个摘要变空，涉及 39 条文献。预检逐条命中，专用副本恢复了这些字段。
 

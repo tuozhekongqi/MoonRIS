@@ -1,3 +1,9 @@
 * text=auto eol=lf
 *.ris -text
 *.woff2 binary
+
+# The review app and citation converter ship as executable tools.
+examples/review/** -linguist-documentation
+examples/mooncite/** -linguist-documentation
+examples/**/README.md linguist-documentation
+examples/review/ui/assets/** !linguist-documentation
