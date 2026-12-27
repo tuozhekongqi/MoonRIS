@@ -45,6 +45,58 @@ fn field_text(field : @moonris.Field?) -> String {
 }
 
 ///|
+// LAB 3.3 reads with rispy 0.9.0 and skip_unknown_tags=True. Skipping a
+// header leaves the previous tag active, so its continuation can leak into
+// a title, a year or even a screening note. Keep known scalar fields intact.
+fn lab_knows_tag(tag : String) -> Bool {
+  match tag {
+    "A1" | "A2" | "A3" | "A4" | "AB" | "AD" | "AN" | "AU" => true
+    "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8" => true
+    "CA" | "CN" | "CY" | "DA" | "DB" | "DO" | "DP" => true
+    "EP" | "ER" | "ET" | "ID" | "IS" | "J2" | "JA" | "JF" | "JO" => true
+    "KW" | "L1" | "L2" | "L4" | "LA" | "LB" | "M1" | "M3" => true
+    "N1" | "N2" | "NV" | "OP" | "PB" | "PY" | "RI" | "RN" | "RP" => true
+    "SE" | "SN" | "SP" | "ST" | "T1" | "T2" | "T3" | "TA" => true
+    "TI" | "TT" | "TY" | "UK" | "UR" | "VL" | "Y1" | "Y2" => true
+    _ => false
+  }
+}
+
+///|
+fn Checks::project_value(self : Checks, f : @moonris.Field) -> String {
+  guard f.value.contains_char('\n') else { return f.value }
+  match f.tag {
+    "AU" | "A1" | "A2" | "A3" | "A4" | "KW" =>
+      self.note(
+        f,
+        if f.tag == "A1" {
+          "AU"
+        } else {
+          f.tag
+        },
+        "WrappedList",
+        "\{f.tag} 续行合并为一项，避免导入时拆成多项。",
+      )
+    _ if !lab_knows_tag(f.tag) =>
+      self.note(
+        f,
+        f.tag,
+        "UnknownContinuation",
+        "LAB 忽略 \{f.tag} 标签。RIS 副本已合并续行，避免拼入前一字段。",
+      )
+    _ => return f.value
+  }
+  let parts = []
+  for line in f.value.split("\n") {
+    let part = line.trim_by(Char::is_whitespace)
+    if !part.is_empty() {
+      parts.push(part.to_owned())
+    }
+  }
+  parts.join(" ")
+}
+
+///|
 fn Checks::scalar(
   self : Checks,
   field : @moonris.Field,
@@ -53,11 +105,17 @@ fn Checks::scalar(
 ) -> Bool {
   guard selected is Some(chosen) &&
     field.source.unwrap().start_line == chosen.source.unwrap().start_line else {
-    if !field.value.trim_by(Char::is_whitespace).is_empty() &&
-      field.value.trim_by(Char::is_whitespace) != field_text(selected)[:] {
+    let text = field.value.trim_by(Char::is_whitespace)
+    if selected is Some(first) &&
+      !text.is_empty() &&
+      text != first.value.trim_by(Char::is_whitespace) {
       self.blocked = true
+      let at = first.source.unwrap().start_line
       self.note(
-        field, target, "ConflictingValue", "同一目标列存在不同值，需先核对原文。",
+        field,
+        target,
+        "ConflictingValue",
+        "\{target} 与第 \{at} 行的值冲突，请核对原文。",
       )
     } else {
       self.note(
@@ -101,6 +159,7 @@ fn Checks::project(
   let title = first(record, ["TI", "T1"])
   let abstract_text = first(record, ["AB", "N2"])
   let doi = first(record, ["DO"])
+  let doi_text = field_text(doi)
   let url = first(record, ["UR"])
   let year = self.year(record)
   let fields = []
@@ -112,7 +171,11 @@ fn Checks::project(
   let mut keyword_length = 0
   for f in record.fields {
     let line = f.source.unwrap().start_line
-    let text = f.value.trim_by(Char::is_whitespace)
+    if f.tag == "DO" && !self.scalar(f, doi, "DO") {
+      continue
+    }
+    let value = if f.tag == "DO" { doi_text } else { self.project_value(f) }
+    let text = value.trim_by(Char::is_whitespace)
     let mut tag = f.tag
     // Python's default CSV reader limit is in Unicode characters, not UTF-16
     // code units or bytes. Count separators in the two list-valued columns.
@@ -180,6 +243,12 @@ fn Checks::project(
         }
       }
       "A1" | "AU" | "KW" => {
+        if text.is_empty() {
+          self.note(
+            f, tag, "RedundantField", "专用副本忽略空白列表项。",
+          )
+          continue
+        }
         if f.tag == "A1" {
           self.note(
             f, "AU", "AuthorAlias", "ASReview 将 AU 排在 A1 前，专用副本按原顺序统一用 AU。",
@@ -191,7 +260,7 @@ fn Checks::project(
             f, tag, "ListDelimiter", "CSV 中的分号会拆分列表，建议使用 RIS 副本。",
           )
         }
-        if !text.is_empty() && output is Some(_) {
+        if output is Some(_) {
           if tag == "KW" {
             keywords.push(text.to_owned())
           } else {
@@ -238,7 +307,13 @@ fn Checks::project(
       _ => ()
     }
     if output is Some(_) {
-      fields.push(if tag == f.tag { f } else { @moonris.Field(tag, f.value) })
+      fields.push(
+        if tag == f.tag && value == f.value {
+          f
+        } else {
+          @moonris.Field(tag, value)
+        },
+      )
     }
   }
   if output is Some(out) {
@@ -255,7 +330,7 @@ fn Checks::project(
         Some((_, value)) => value
         None => ""
       },
-      field_text(doi),
+      doi_text,
       field_text(url),
       included,
     ])

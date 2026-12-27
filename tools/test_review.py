@@ -122,6 +122,21 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(rows[0]["abstract"], "Text\n  more")
         self.assertEqual(rows[0]["included"], "1")
 
+    def test_projection_preserves_the_split_and_stops_on_conflicting_dois(self):
+        raw = (ROOT / "fixtures/asreview-wrap.ris").read_bytes()
+        report, files = self.export(raw)
+        self.assertEqual(files["valid.ris"], raw.replace(b"DO  -\n", b"DO  - \n"))
+        self.assertEqual(files["asreview.ris"].count(b"DO  - "), 1)
+        self.assertEqual(report["by_code"]["RedundantField"], 2)
+        self.assertIn(b"ZZ  - Internal note continued metadata\n", files["asreview.ris"])
+        conflict = raw.replace(b"10.1000/example", b"10.1000/other", 1)
+        report, files = self.export(conflict)
+        self.assertEqual(report["formats"], [])
+        self.assertFalse(report["available"])
+        self.assertEqual([i["line"] for i in report["issues"] if i["code"] == "ConflictingValue"], [13])
+        self.assertIn(b"10.1000/other\nDO  - 10.1000/example", files["valid.ris"])
+        self.assertFalse({"asreview.ris", "asreview.csv"} & files.keys())
+
     def test_no_quarantined_labels_or_unresolved_conflicts_in_copies(self):
         report, files = self.export((ROOT / "fixtures/screening.ris").read_bytes(), expected=1)
         self.assertEqual(report["records"], [1, 3])

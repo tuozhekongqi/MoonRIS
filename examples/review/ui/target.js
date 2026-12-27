@@ -4,6 +4,7 @@ const groupLabels = {
   RedundantYear: "重复年份", URLColumn: "网址列", ExtraURL: "多个网址",
   AuthorAlias: "作者顺序", TitleAlias: "题名别名", AbstractAlias: "摘要别名",
   RedundantField: "空值或重复项", ConflictingValue: "字段冲突",
+  UnknownContinuation: "未知字段续行", WrappedList: "跨行作者或关键词",
   NumberedSeparator: "独立编号", AllLabelled: "全标注数据", LabelInNote: "备注含标签",
   ConflictingID: "多个 ID", ConflictingLabel: "冲突标签", ConflictingTitle: "多个题名",
   ExtraField: "疑似新增字段", EarlyEnd: "疑似提前结束", NewRecord: "疑似记录起点",

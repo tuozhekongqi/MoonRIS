@@ -64,6 +64,74 @@ test "suspicious source boundaries and conflicting labels withhold both copies" 
 }
 
 ///|
+test "fold unknown continuations only in the LAB copy and preserve known fields" {
+  let input = "TY  - JOUR\r\nTI  - Title\r\nZZ  - note\r\n  extra\r\nPY  - 2023\r\nM2  - archive\r\nmore\r\nC1  - known\r\n  keep\r\nAB  - First\r\nSecond\r\nER  -\r\n"
+  let review = @moonris_review.inspect(input)
+  let plan = review.asreview(make_copies=true)
+  assert_eq(review.doc.original(), input)
+  assert_eq(review.asreview().report.stringify(), plan.report.stringify())
+  assert_true(
+    plan.report
+    is {
+      "available": true,
+      "by_code": { "UnknownContinuation": 2, .. },
+      "issues": [{ "line": 3, "tag": "ZZ", .. }, { "line": 6, "tag": "M2", .. }],
+      ..
+    },
+  )
+  assert_eq(
+    plan.copies["ris"],
+    "TY  - JOUR\nTI  - Title\nZZ  - note extra\nPY  - 2023\nM2  - archive more\nC1  - known\n  keep\nAB  - First\nSecond\nER  -\n",
+  )
+  assert_false(plan.copies["csv"].contains("extra"))
+}
+
+///|
+test "DOI selection skips blanks, deduplicates and blocks disagreement" {
+  let start = "TY  - JOUR\nTI  - Article\nDO  - \nDO  -  10.1000/a  \n"
+  let input = start + "DO  - 10.1000/a\nER  -\n"
+  let plan = @moonris_review.inspect(input).asreview(make_copies=true)
+  assert_eq(
+    plan.copies["ris"],
+    "TY  - JOUR\nTI  - Article\nDO  - 10.1000/a\nER  -\n",
+  )
+  assert_true(plan.copies["csv"].contains("\"10.1000/a\""))
+  assert_true(plan.report is { "by_code": { "RedundantField": 2, .. }, .. })
+  let conflict = @moonris_review.inspect(start + "DO  - 10.1000/b\nER  -\n")
+  let blocked = conflict.asreview(make_copies=true)
+  assert_eq(blocked.report.stringify(), conflict.asreview().report.stringify())
+  assert_true(blocked.copies.is_empty())
+  assert_true(
+    blocked.report
+    is {
+      "available": false,
+      "formats": [],
+      "issues": [_, { "code": "ConflictingValue", "line": 5, "tag": "DO", .. }],
+      ..
+    },
+  )
+}
+
+///|
+test "one wrapped author or keyword stays one ordered list item in both copies" {
+  let input = "TY  - JOUR\nTI  - A\nAU  - \nA1  - Open  Data\n  Research\n\n Group\nAU  - 陈, 甲\nKW  - alpha\n  beta\nKW  - \nKW  - 数据\n共享\nER  -\n"
+  let plan = @moonris_review.inspect(input).asreview(make_copies=true)
+  assert_true(
+    plan.report
+    is { "by_code": { "WrappedList": 3, "RedundantField": 2, .. }, .. },
+  )
+  assert_eq(
+    plan.copies["ris"],
+    "TY  - JOUR\nTI  - A\nAU  - Open  Data Research Group\nAU  - 陈, 甲\nKW  - alpha beta\nKW  - 数据 共享\nER  -\n",
+  )
+  assert_true(
+    plan.copies["csv"].contains(
+      "\"Open  Data Research Group;陈, 甲\",\"alpha beta;数据 共享\"",
+    ),
+  )
+}
+
+///|
 test "derive a year only from a validated date or a stated month" {
   for
     (tag, text, value) in [

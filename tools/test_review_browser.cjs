@@ -12,7 +12,7 @@ const fixture = name => fs.readFileSync(path.join(root, "fixtures", name + ".ris
 const channel = process.env.BROWSER_CHANNEL || "chrome";
 
 async function run(browser, width, height) {
-  const page = await browser.newPage({viewport: {width, height}, acceptDownloads: true});
+  const page = await browser.newPage({viewport: {width, height}, acceptDownloads: true, offline: true});
   page.setDefaultTimeout(6000);
   const errors = [], requests = [];
   page.on("pageerror", error => errors.push(error.message.slice(0, 300)));
@@ -131,6 +131,22 @@ async function run(browser, width, height) {
   await visibleLine('.line[data-line="13"].detected');
   assert.match(await get(".record[aria-current=true]").innerText(), /Second/);
   await download(get("#valid"), "valid.ris", fixture("asreview"));
+  await pick("asreview-wrap");
+  await get("#asreview").click();
+  await get("#issueGroup").selectOption("UnknownContinuation");
+  assert.equal(await get("#targetIssues button").count(), 3);
+  const folded = await download(get("#targetRIS"), "asreview.ris");
+  assert.match(folded.toString(), /PY  - 2023\nM2  - Collection extra code\nDO  - 10.1000\/example\nAU  - Open Data Research Group\n/);
+  await get("#issueGroup").selectOption("WrappedList");
+  assert.equal(await get("#targetIssues button").count(), 2);
+  await get("#targetIssues button").first().click();
+  await visibleLine('.line[data-line="14"]');
+  await upload(Buffer.from("TY  - JOUR\nTI  - Article\nDO  - 10.1000/a\nDO  - 10.1000/b\nER  -\n"));
+  await get("#asreview").click();
+  await get("#targetIssues button").first().waitFor();
+  assert.equal(await get("#targetRIS").isVisible(), false);
+  assert.equal(await get("#targetCSV").isVisible(), false);
+  await get("#targetClose").click();
   await pick("journal");
   assert.equal(await action("预览修复").count(), 0);
   await pick("import");

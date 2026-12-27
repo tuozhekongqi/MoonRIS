@@ -92,6 +92,21 @@ def exercise(cache):
         files = {p.name: p.read_bytes() for p in folder.iterdir()}
         return records, report, files
 
+    # A skipped local tag must never append its continuation to the title,
+    # abstract or year. Check SQLite, not just the text of the projected file.
+    wrapped = (ROOT / "fixtures/asreview-wrap.ris").read_bytes()
+    records, report, files = export(wrapped, "wrapped")
+    require(report["formats"] == ["ris", "csv"], "Wrapped fields should be exportable")
+    require(report["by_code"].get("UnknownContinuation") == 3 and
+            report["by_code"].get("WrappedList") == 2, "Missing continuation warnings")
+    for ext in report["formats"]:
+        rows = project(files["asreview." + ext], ext)
+        verify(rows, records, ext == "csv")
+        require(json.loads(rows[0]["authors"]) == ["Open Data Research Group", "Li, Ming"]
+                and json.loads(rows[0]["keywords"]) == ["open data", "archives"]
+                and rows[0]["doi"] == "10.1000/example", f"Wrapped list or DOI mismatch in {ext}")
+    print("Verified local continuations, DOI selection and wrapped lists in both LAB formats.")
+
     # Controls and exports are run through exactly the same upload route.
     accepted, all_files, for_csv, failed = [], [], [], 0
     names, samples = fetch(cache)
