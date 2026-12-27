@@ -32,6 +32,9 @@ jobs:
             moon build --target "$target" --deny-warn
             moon test --target "$target" --deny-warn
           done
+          for target in wasm-gc js; do
+            moon test --target "$target" --release --deny-warn
+          done
       - name: Run the recovery example
         run: moon run examples/recovery --target wasm-gc --deny-warn
       - name: Verify the archive and install it in a fresh consumer
@@ -47,6 +50,65 @@ jobs:
           git diff --exit-code -- . ../lib
       - name: Test files, return codes and concurrent exports
         run: python3 -X utf8 tools/test_cli.py
+      - name: Check the offline review example
+        working-directory: examples/review
+        run: |
+          moon fmt --check
+          moon info --frozen
+          git diff --exit-code -- . ../../lib ../../cli
+          for target in wasm js; do
+            moon check --target "$target" --deny-warn --frozen
+            moon build --target "$target" --deny-warn --release --frozen
+            moon test --target "$target" --deny-warn --release --frozen
+          done
+      - name: Compare the review CLI, browser adapter and original bytes
+        run: |
+          node --version
+          python3 -X utf8 tools/test_review.py
+          python3 -X utf8 tools/build_review.py
+          python3 -X utf8 tools/test_review_web.py
+
+  platform-files:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+        with:
+          version: latest
+      - name: Test Unicode paths, parsing and exclusive file creation
+        shell: bash
+        run: |
+          moon version --all
+          moon test --target wasm-gc --deny-warn --frozen
+          moon -C cli build --target wasm --deny-warn --frozen
+          python -X utf8 tools/test_cli.py
+          python -X utf8 tools/test_review.py
+      - name: Run native tests with MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $finder = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $finder -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x64 tools not found' }
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:CC = 'cl.exe'
+          moon build --target native --deny-warn --frozen
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          moon test --target native --deny-warn --frozen
+      - name: Run native tests with Apple Clang
+        if: runner.os == 'macOS'
+        run: |
+          moon build --target native --deny-warn --frozen
+          moon test --target native --deny-warn --frozen
 
   citations:
     runs-on: ubuntu-latest
@@ -84,6 +146,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - name: Install the default MoonBit toolchain
         run: |
           set -eo pipefail
@@ -94,5 +159,20 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/verify"
           source "$RUNNER_TEMP/verify/bin/activate"
           python -m pip install rispy==0.10.0 jsonschema==4.25.1
-          python -X utf8 tools/public_demo.py
-          python -X utf8 tools/corpus.py --cli
+          python -X utf8 tools/corpus.py --cli --peer --cite --gb --save-cache "$RUNNER_TEMP/fixtures"
+          python -X utf8 tools/public_demo.py --cache "$RUNNER_TEMP/fixtures"
+          python -X utf8 tools/test_review_web.py --corpus --cache "$RUNNER_TEMP/fixtures"
+          python -X utf8 tools/verify_package.py --published
+      - name: Verify imports in ASReview LAB with isolated rispy and pandas versions
+        run: |
+          for pandas in 2.3.3 3.1.2; do
+            lab="$RUNNER_TEMP/lab-$pandas"
+            python3 -m venv "$lab"
+            "$lab/bin/python" -m pip install asreview==3.3 rispy==0.9.0 "pandas==$pandas" numpy==2.5.5 SQLAlchemy==2.1.10
+            "$lab/bin/python" -X utf8 tools/test_asreview.py --cache "$RUNNER_TEMP/fixtures"
+          done
+      - name: Exercise the offline HTML in Chrome
+        run: |
+          python3 -X utf8 tools/build_review.py
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/test_review_browser.cjs
