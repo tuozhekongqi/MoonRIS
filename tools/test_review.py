@@ -2,11 +2,28 @@
 import csv
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from build_review import core_licenses
 from commands import ROOT, build, invoke
+
+
+class PageBuildTests(unittest.TestCase):
+    def test_toolchain_below_home(self):
+        # moon version --all --json abbreviates paths even in machine output.
+        versions = {"items": [{"name": "moonc", "path": "~/.moon/bin/moonc"}]}
+        with tempfile.TemporaryDirectory() as home:
+            core = Path(home) / ".moon/lib/core"
+            core.mkdir(parents=True)
+            (core / "LICENSE").write_text("license", encoding="utf-8")
+            (core / "NOTICE").write_text("notice", encoding="utf-8")
+            with patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}, clear=True), \
+                    patch("subprocess.check_output", return_value=json.dumps(versions).encode()):
+                self.assertEqual(core_licenses(), "license\nnotice")
 
 
 class ReviewTests(unittest.TestCase):

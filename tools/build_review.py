@@ -49,7 +49,8 @@ def core_licenses():
     """Ship the notices belonging to the toolchain that produced this page."""
     versions = json.loads(subprocess.check_output(["moon", "version", "--all", "--json"], cwd=WORKSPACE))
     binary, = (Path(item["path"]) for item in versions["items"] if item["name"] == "moonc")
-    roots = [binary.resolve().parents[1]]
+    # The JSON path can start with "~" for the default user installation.
+    roots = [binary.expanduser().resolve().parents[1]]
     roots.extend(Path(os.environ[key]) for key in ("MOON_TOOLCHAIN_ROOT", "MOON_HOME") if os.getenv(key))
     for home in roots:
         core = home / "lib/core"
