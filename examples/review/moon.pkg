@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "tuozhekongqi/moonris_cli/date",
+  "tuozhekongqi/moonris",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "test"

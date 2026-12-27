@@ -1,0 +1,20 @@
+TY  - JOUR
+TI  - First
+AB  - Full abstract one
+PY  - 2024
+UR  - https://example.org/first
+N1  - ASReview_relevant
+ER  -
+TY  - JOUR
+T1  - Second
+N2  - Full abstract two
+A1  - Lin, Ming
+AU  - Chen, Yu
+PY  - 2014/09/12
+N1  - ASReview_not_seen
+ER  -
+TY  - JOUR
+TI  - Third
+Y1  - 2021/04//
+N1  - ASReview_irrelevant
+ER  -

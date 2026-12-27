@@ -1,0 +1,12 @@
+import {
+  "examples/moonris_review" @review,
+  "tuozhekongqi/moonris_cli/batch",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "wasm"

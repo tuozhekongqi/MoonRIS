@@ -1,0 +1,52 @@
+// Generated file, DON'T EDIT IT
+package "examples/moonris_review"
+
+import {
+  "moonbitlang/core/json",
+  "tuozhekongqi/moonris",
+}
+
+// Values
+pub fn from_document(@moonris.Document) -> Review
+
+pub fn inspect(String) -> Review
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Advisory {
+  record : Int32
+  line : Int32
+  tag : String
+  target : String
+  code : String
+  message : String
+}
+
+pub struct Projection {
+  report : @json.Json
+  issues : ReadOnlyArray[Advisory]
+  copies : Map[String, String]
+}
+
+pub struct Repair {
+  record : Int32
+  line : Int32
+  byte_offset : Int32
+  insert : String
+  // private fields
+}
+pub fn Repair::confirm(Self, String) -> String?
+pub fn Repair::undo(Self, String) -> String?
+
+pub struct Review {
+  doc : @moonris.Document
+  advisories : ReadOnlyArray[Advisory]
+}
+pub fn Review::asreview(Self, make_copies? : Bool) -> Projection
+pub fn Review::preview(Self) -> Repair?
+
+// Type aliases
+
+// Traits

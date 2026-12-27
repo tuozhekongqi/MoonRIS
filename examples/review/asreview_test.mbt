@@ -1,0 +1,89 @@
+///|
+test "preflight and projected copies refer to accepted source numbers only" {
+  let input = "1.\r\nTY  - JOUR\r\nTI  - One\r\nAB  - A\r\nER  -\r\n2.\r\nTY  - JOUR\r\nT1  - Two\r\nN2  - B\r\nY1  - 2024/02/29\r\nER  -\r\n"
+  let analysis = @moonris_review.inspect(input)
+  let check = analysis.asreview()
+  let copy = analysis.asreview(make_copies=true)
+  assert_true(check.copies.is_empty())
+  assert_eq(check.report.stringify(), copy.report.stringify())
+  assert_true(
+    copy.report
+    is {
+      "available": true,
+      "formats": ["ris", "csv"],
+      "records": [2, 4],
+      "column_risks": [4],
+      "by_code": {
+        "NumberedSeparator": 2,
+        "TitleColumn": 1,
+        "AbstractColumn": 1,
+        "DerivedYear": 1,
+        ..
+      },
+      ..
+    },
+  )
+  assert_eq(
+    copy.copies["ris"],
+    "TY  - JOUR\nTI  - One\nAB  - A\nER  -\nTY  - JOUR\nTI  - Two\nAB  - B\nPY  - 2024\nY1  - 2024/02/29\nER  -\n",
+  )
+  assert_eq(analysis.doc.original(), input)
+}
+
+///|
+test "a quarantined primary column never suppresses an accepted alias" {
+  let input = "TY  - JOUR\nTI  - Lost\nAB  - Lost\nTY  - JOUR\nT1  - Kept\nN2  - Kept\nER  -\n"
+  let plan = @moonris_review.inspect(input).asreview(make_copies=true)
+  assert_true(
+    plan.report
+    is {
+      "records": [2],
+      "column_risks": [],
+      "by_code": { "TitleAlias": 1, "AbstractAlias": 1, .. },
+      ..
+    },
+  )
+  assert_false(plan.copies["csv"].contains("Lost"))
+}
+
+///|
+test "suspicious source boundaries and conflicting labels withhold both copies" {
+  for
+    fields in [
+      "ID  - a\nID  - b", "TI  - second", "AB  - X\nN2  - Y", "N1  - ASReview_not_seen\nN1  - ASReview_relevant",
+      "AB  - prose\nAU -second", "AB  - X\nTY -JOUR",
+    ] {
+    let input = "TY  - JOUR\nTI  - First\n\{fields}\nER  -"
+    let review = @moonris_review.inspect(input)
+    let plan = review.asreview(make_copies=true)
+    assert_true(plan.copies.is_empty(), msg=fields)
+    assert_true(plan.report is { "available": false, "formats": [], .. })
+    assert_true(review.doc.rejected.is_empty())
+    assert_eq(review.doc.original(), input)
+  }
+}
+
+///|
+test "derive a year only from a validated date or a stated month" {
+  for
+    (tag, text, value) in [
+      ("PY", "2000/02/29/received", "2000"),
+      ("PY", "2001/02/29", ""),
+      ("Y1", "2015/october", "2015"),
+      ("Y1", "2021//09", ""),
+      ("DA", "2021-01-31", "2021"),
+      ("PY", "10 15", ""),
+      ("PY", "2022/02/15/2024", ""),
+      ("PY", "2020/02/29/accepted", "2020"),
+    ] {
+    let input = "TY  - JOUR\nTI  - Date\n\{tag}  - \{text}\nER  -\n"
+    let plan = @moonris_review.inspect(input).asreview(make_copies=true)
+    let expected = if value.is_empty() { "" } else { "PY  - \{value}\n" }
+    let preserved = if tag == "PY" { "" } else { "\{tag}  - \{text}\n" }
+    assert_eq(
+      plan.copies["ris"],
+      "TY  - JOUR\nTI  - Date\n\{expected}\{preserved}ER  -\n",
+      msg=text,
+    )
+  }
+}
