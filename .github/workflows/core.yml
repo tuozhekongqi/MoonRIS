@@ -2,6 +2,9 @@ name: MoonRIS
 
 on:
   push:
+    branches: ['**']
+    # Tool tags point to the master commit already verified by the release run.
+    tags-ignore: ['tools-v*']
   pull_request:
   workflow_dispatch:
 
@@ -69,7 +72,7 @@ jobs:
           python3 -X utf8 tools/test_review_web.py
 
   platform-files:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/master' && startsWith(github.event.head_commit.message, 'release:'))
     strategy:
       fail-fast: false
       matrix:
@@ -141,7 +144,7 @@ jobs:
           python -X utf8 tools/demo.py --schema
 
   public-corpus:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/master' && startsWith(github.event.head_commit.message, 'release:'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
